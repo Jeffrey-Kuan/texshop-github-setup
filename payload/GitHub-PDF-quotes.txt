@@ -1,0 +1,11 @@
+# Quotes for step 0/5 of the GitHub-PDF engine in TeXShop.
+# One quote per line. A random one is shown each time you press Typeset.
+# Lines starting with # and empty lines are ignored.
+#
+# Put your own lines below and delete the starter ones.
+
+Are you ready for it? Compiling now.
+Long story short, it *should* compile.
+Every love story starts with \begin{document}.
+Today was a fairytale, and the PDF will be tagged.
+You belong with me, said the heading to its level.

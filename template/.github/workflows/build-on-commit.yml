@@ -1,0 +1,197 @@
+# Compile on every commit, and put the PDF next to the .tex file.
+#
+# Each time someone commits (with the pencil on github.com, from a Codespace,
+# or from TeXShop), this compiles the documents that the commit touched and
+# commits each PDF next to its .tex file, for example main.pdf. Click the PDF on github.com to read it.
+#
+# Which documents are compiled:
+#   * a change inside a document's folder: the documents in that folder;
+#   * a change in "styles" or to "latexmkrc": every document;
+#   * "Run workflow" on the Actions tab: every document.
+# A document is a .tex file that has \documentclass in it.
+#
+# If LaTeX reports errors, the run gets a red X, the PDF in the folder stays
+# as it was, and the log is in the download named "pdf" under Artifacts.
+#
+# The commit that adds the PDF is made by "github-actions[bot]". It does not
+# start another build.
+#
+# The older workflow build-pdf.yml is still there for compiling one document
+# on request without committing anything.
+
+name: Build on commit
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore:
+      - '**.md'
+      - '.github/**'
+      - '.devcontainer/**'
+      - '.gitignore'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One build at a time for each branch; later commits wait their turn.
+concurrency:
+  group: build-on-commit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find the documents to compile
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          mkdir -p _ci out
+          python3 - <<'EOF'
+          import os, re, subprocess
+
+          def git(*a):
+              return subprocess.run(["git", *a], capture_output=True, text=True)
+
+          tex = [f for f in git("ls-files", "-z", "*.tex").stdout.split("\0") if f]
+          docs = []
+          for f in tex:
+              try:
+                  text = open(f, encoding="utf-8", errors="replace").read()
+              except OSError:
+                  continue
+              if re.search(r"^[^%\n]*\\documentclass", text, re.M):
+                  docs.append(f)
+
+          before = os.environ.get("BEFORE", "")
+          known = bool(before) and set(before) != {"0"} and \
+              git("cat-file", "-e", before + "^{commit}").returncode == 0
+          if os.environ["EVENT"] != "push" or not known:
+              chosen, why = docs, "everything (no earlier commit to compare with, or run by hand)"
+          else:
+              changed = [f for f in git("diff", "--name-only", "-z", before,
+                                        os.environ["SHA"]).stdout.split("\0") if f]
+              own_pdfs = {d[:-4] + ".pdf" for d in docs}
+              everything, folders, single = False, set(), set()
+              for p in changed:
+                  if p.endswith(".md") or p == ".gitignore" or p in own_pdfs \
+                          or p.startswith((".github/", ".devcontainer/")):
+                      continue
+                  if p.startswith("styles/") or p == "latexmkrc":
+                      everything = True
+                  elif "/" not in p:
+                      single.add(p)
+                  else:
+                      d = os.path.dirname(p)
+                      while d:
+                          folders.add(d)
+                          d = os.path.dirname(d)
+              if everything:
+                  chosen, why = docs, "everything (styles or latexmkrc changed)"
+              else:
+                  chosen = [d for d in docs if d in single or os.path.dirname(d) in folders]
+                  why = "the documents in the folders this commit touched"
+          print("Compiling:", why)
+          for d in chosen:
+              print("  ", d)
+          if not chosen:
+              print("   (nothing)")
+          with open("_ci/docs.txt", "w") as out:
+              out.writelines(d + "\n" for d in chosen)
+          EOF
+
+      - name: Compile
+        run: |
+          [ -s _ci/docs.txt ] || { echo "Nothing to compile."; exit 0; }
+          docker run --rm -v "$PWD":/work -w /work texlive/texlive:latest bash -c '
+            tex --version | head -1
+            # Style files kept in the folder "styles" are found from anywhere.
+            export TEXINPUTS="/work/styles//:"
+            while IFS= read -r FILE; do
+              base="${FILE%.tex}"
+              echo "::group::Compile $FILE"
+              ok=yes
+              latexmk -r latexmkrc -cd -interaction=nonstopmode -file-line-error "$FILE" || ok=no
+              echo "::endgroup::"
+              # The PDF and the log go under the document own path, so the
+              # download says which document it is.
+              mkdir -p "out/$(dirname "$FILE")"
+              [ -f "$base.pdf" ] && cp "$base.pdf" "out/$base.pdf"
+              [ -f "$base.log" ] && cp "$base.log" "out/$base.log"
+              if [ "$ok" = yes ] && [ -f "$base.pdf" ]; then
+                echo "$FILE" >> _ci/built.txt
+              else
+                echo "$FILE" >> _ci/failed.txt
+                echo "::error::LaTeX reported errors in $FILE"
+                grep -A3 -E "^!|:[0-9]+: " "$base.log" | head -60 || true
+              fi
+            done < _ci/docs.txt
+          '
+          # The compile ran as root inside the container.
+          sudo chown -R "$(id -u):$(id -g)" .
+
+      - name: Attach the PDFs and logs to this run
+        if: always() && hashFiles('_ci/docs.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf
+          path: out
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Put the PDFs in their folders
+        env:
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          [ -s _ci/built.txt ] || { echo "No PDF to commit."; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          count=$(wc -l < _ci/built.txt | tr -d ' ')
+          if [ "$count" = 1 ]; then
+            first=$(head -1 _ci/built.txt)
+            what="${first%.tex}.pdf"
+          else
+            what="$count documents"
+          fi
+          done=no
+          for attempt in 1 2 3 4; do
+            # Start from the newest state of the branch each time: someone
+            # may have committed while this was compiling.
+            git fetch -q origin "$BRANCH"
+            git checkout -q -f -B "$BRANCH" "origin/$BRANCH"
+            while IFS= read -r FILE; do
+              # A document that was deleted or renamed meanwhile gets no PDF.
+              [ -f "$FILE" ] || continue
+              cp "out/${FILE%.tex}.pdf" "${FILE%.tex}.pdf"
+              git add -f -- "${FILE%.tex}.pdf"
+            done < _ci/built.txt
+            if git diff --cached --quiet; then
+              echo "The PDFs in the repository are already up to date."
+              done=yes; break
+            fi
+            git commit -q -m "PDF: $what (built from ${SHA:0:7})"
+            if git push -q origin "HEAD:$BRANCH"; then
+              echo "Committed: $what"
+              done=yes; break
+            fi
+            echo "The branch moved while pushing; trying again."
+            sleep 5
+          done
+          [ "$done" = yes ] || { echo "::error::Could not push the PDF."; exit 1; }
+
+      - name: Report LaTeX errors
+        run: |
+          if [ -s _ci/failed.txt ]; then
+            echo "::error::These documents did not compile; their PDFs were left as they were:"
+            cat _ci/failed.txt
+            exit 1
+          fi

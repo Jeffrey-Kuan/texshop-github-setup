@@ -1,0 +1,104 @@
+-- TeXShop GitHub Setup
+--
+-- The windows of the setup. The work is done by setup.sh, which is inside
+-- the app (Contents/Resources); each step below runs one of its commands.
+-- The settings (template repository, sign-up page) are in config.sh.
+
+property appTitle : "TeXShop GitHub Setup"
+
+on sh(command)
+	-- Runs one command of setup.sh. Returns {exit code, what it printed}.
+	set script_path to POSIX path of (path to resource "setup.sh")
+	try
+		set out to do shell script "/bin/bash " & quoted form of script_path & " " & command
+		return {0, out}
+	on error msg number n
+		return {n, msg}
+	end try
+end sh
+
+on setting(key)
+	set config_path to POSIX path of (path to resource "config.sh")
+	return do shell script ". " & quoted form of config_path & "; printf '%s' \"$" & key & "\""
+end setting
+
+on stopSetup(msg)
+	display dialog msg with title appTitle buttons {"Close"} default button "Close" with icon stop
+	error number -128
+end stopSetup
+
+on run
+	-- 1. What this is.
+	display dialog "This sets up TeXShop so that the Typeset button compiles your paper on GitHub and shows you the PDF. You do not need TeX installed on this Mac." & return & return & "It will:" & return & "  1. add a typesetting engine and two Macros menu items to TeXShop," & return & "  2. sign this Mac in to GitHub (or help you make an account)," & return & "  3. make a private repository for your paper from a template, and open it in TeXShop." & return & return & "Nothing else on this Mac is changed, and your GitHub password is typed only on GitHub's own page." with title appTitle buttons {"Quit", "Continue"} default button "Continue" cancel button "Quit"
+
+	-- 2. TeXShop.
+	set r to sh("check-texshop")
+	if item 2 of r is "missing" then
+		display dialog "TeXShop is not installed on this Mac. Download it (it is free), move it to the Applications folder, then open this setup again." with title appTitle buttons {"Quit", "Open the TeXShop page"} default button 2 cancel button "Quit"
+		open location "https://pages.uoregon.edu/koch/texshop/obtaining.html"
+		return
+	else if item 2 of r is "never-opened" then
+		display dialog "TeXShop has not been opened on this Mac yet. Open it once now (it makes its settings folder), then quit it and press Continue." with title appTitle buttons {"Quit", "Continue"} default button "Continue" cancel button "Quit"
+		if item 2 of sh("check-texshop") is not "ok" then stopSetup("TeXShop's settings folder is still missing. Open TeXShop once, quit it, and run this setup again.")
+	end if
+
+	-- 3. git, which comes with Apple's command line tools.
+	if item 1 of sh("check-git") is not 0 then
+		do shell script "xcode-select --install >/dev/null 2>&1 || true"
+		display dialog "One thing is missing: Apple's command line developer tools, which contain the program (git) that sends files to GitHub." & return & return & "A window from Apple has opened that offers to install them. Choose Install there and wait until it has finished (several minutes), then press Continue." with title appTitle buttons {"Quit", "Continue"} default button "Continue" cancel button "Quit"
+		if item 1 of sh("check-git") is not 0 then stopSetup("Apple's command line tools are not installed yet. When their installation has finished, open this setup again.")
+	end if
+
+	-- 4. The engine, the helper scripts and the menu items.
+	repeat
+		set r to sh("install")
+		if item 1 of r is 0 then exit repeat
+		if item 2 of r contains "still open" then
+			display dialog "TeXShop is open. Quit TeXShop (save your work first), then press Continue." with title appTitle buttons {"Quit", "Continue"} default button "Continue" cancel button "Quit"
+		else
+			stopSetup(item 2 of r)
+		end if
+	end repeat
+
+	-- 5. GitHub.
+	set r to sh("auth-status")
+	if item 1 of r is not 0 then
+		set answer to button returned of (display dialog "Now GitHub. Do you have a GitHub account?" with title appTitle buttons {"Quit", "I need an account", "I have an account"} default button 3 cancel button "Quit")
+		if answer is "I need an account" then
+			open location "https://github.com/signup"
+			display dialog "GitHub's sign-up page has opened in your browser. Make the account there (it is free), confirm your email address, then come back and press Continue." with title appTitle buttons {"Quit", "Continue"} default button "Continue" cancel button "Quit"
+		end if
+		repeat
+			sh("login")
+			display dialog "A Terminal window has opened. It shows a code and waits for you to press Return; your browser then opens a GitHub page where you sign in and type the code." & return & return & "When the Terminal window says \"Signed in\", press Continue." with title appTitle buttons {"Quit", "Try again", "Continue"} default button "Continue" cancel button "Quit"
+			if button returned of result is "Continue" then
+				set r to sh("auth-status")
+				if item 1 of r is 0 then exit repeat
+				display dialog "This Mac is not signed in to GitHub yet. Press OK to try once more." with title appTitle buttons {"Quit", "OK"} default button "OK" cancel button "Quit"
+			end if
+		end repeat
+	end if
+	set login to item 2 of r
+
+	-- 6. The repository for the paper.
+	set paper to "my-paper"
+	repeat
+		set paper to text returned of (display dialog "Signed in to GitHub as " & login & "." & return & return & "A name for your paper's repository (letters, digits and hyphens, no spaces). It will be private: only you, and people you invite, can see it." default answer paper with title appTitle buttons {"Quit", "Create"} default button "Create" cancel button "Quit")
+		set r to sh("create " & quoted form of paper)
+		if item 1 of r is 0 then exit repeat
+		display dialog item 2 of r with title appTitle buttons {"Quit", "Choose another name"} default button 2 cancel button "Quit" with icon caution
+	end repeat
+	set mainTex to item 2 of r
+
+	-- 7. News about updates: only if the person wants it.
+	set signup to setting("SIGNUP_URL")
+	if signup is not "" then
+		set who to setting("MAINTAINER")
+		set answer to button returned of (display dialog "Would you like to hear by email when this setup is updated?" & return & return & "If you say yes, a page opens where you can type your email address. It goes to " & who & " and is used only for news about this setup. Nothing is sent unless you fill in that page." with title appTitle buttons {"No, thanks", "Yes, open the page"} default button 1)
+		if answer is "Yes, open the page" then open location signup
+	end if
+
+	-- 8. Done.
+	display dialog "Everything is set up." & return & return & "Your paper is " & mainTex & return & return & "It opens in TeXShop now. Press Typeset: the first compile takes a few minutes, and the PDF opens when it is ready." & return & return & "In TeXShop's Macros menu there are two new items: \"Cancel GitHub compile\" and \"Ask Copilot about failed compile\"." with title appTitle buttons {"Open my paper"} default button 1
+	sh("open " & quoted form of mainTex)
+end run

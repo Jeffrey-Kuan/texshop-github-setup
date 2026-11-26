@@ -1,0 +1,28 @@
+<dict>
+	<key>content</key>
+	<string>--Applescript
+
+-- Asks GitHub Copilot why the last GitHub compile of this document failed.
+-- The answer appears in the console, as a compile does.
+--
+-- How: it leaves a note for the GitHub-PDF engine and presses Typeset. The
+-- engine finds the note and asks Copilot (bin/github-pdf-copilot) instead of
+-- compiling; nothing is committed or pushed. The document must be set to
+-- typeset with the GitHub-PDF engine.
+set fileName to #FILEPATH#
+if fileName is equal to "" then
+	activate
+	display dialog "Please save the file first" buttons {"OK"} default button "OK"
+	return
+end if
+do shell script "$HOME/Library/TeXShop/bin/github-pdf-copilot --request " &amp; quoted form of fileName
+set frontName to #DOCUMENTNAME#
+tell document frontName of application "TeXShop"
+	typesetinteractive
+end tell
+</string>
+	<key>key</key>
+	<string></string>
+	<key>name</key>
+	<string>Ask Copilot about failed compile</string>
+</dict>

@@ -1,0 +1,1331 @@
+%% TailorSwiftBot_Nov_2026.sty -- accessibility helpers for tagged PDF from LaTeX
+%%
+%% WHY THIS FILE EXISTS (read this first)
+%%   This is TailorSwiftBot.sty, changed to also work with the LaTeX release
+%%   dated 2026-11-01.  Load it under its own name:
+%%       \usepackage{TailorSwiftBot_Nov_2026}
+%%   It defines the same commands as TailorSwiftBot.sty, so load one of the
+%%   two, never both.
+%%
+%%   What happened.  Part 3 makes the document title an H1 and moves every
+%%   section heading down one level.  It does so by naming the structure
+%%   tags LaTeX uses.  The LaTeX release of 2026-11-01 reworked the tagging
+%%   of headings and titles and changed those names:
+%%
+%%                          up to 2025-11-01      from 2026-11-01
+%%       section heading    section               section-heading
+%%       whole section      Sect                  section
+%%       title              Title                 title-text  (inside title-block)
+%%
+%%   TailorSwiftBot.sty maps "section" to H2.  On the new release that name
+%%   is the container around the whole section, so the container became an
+%%   H2 holding all the section's paragraphs, the heading itself stayed H1,
+%%   the title was no longer an H1, and LaTeX warned
+%%       Parent-Child 'pdf2:H2' --> 'pdf2:P'.  Relation is not allowed!
+%%
+%%   What this file does instead.  It asks LaTeX for the name of each
+%%   heading tag (\UseStructureName{sec/<level>/title}) and maps whatever
+%%   name comes back, and it maps both the old and the new title tag.  It
+%%   therefore works on either release.
+%%
+%%   Which release do I have?  Look near the top of the .log file for a
+%%   line such as  LaTeX2e <2025-11-01>.  Overleaf's TeX Live is a frozen
+%%   snapshot and can be older than an up-to-date TeX Live 2026 on your own
+%%   computer; TailorSwiftBot.sty is correct on releases before 2026-11-01.
+%%
+%%   Everything else is the same as TailorSwiftBot.sty v1.11.
+%%
+%% Target: TeX Live 2026 (LaTeX kernel 2026, latex-lab block code with the
+%%         captionedtext/caption tagging socket).  Compile with LuaLaTeX and
+%%
+%%   \DocumentMetadata{lang=en, pdfversion=2.0, pdfstandard=UA-2,
+%%                     testphase=latest, tagging-setup={math/setup=mathml-SE}}
+%%
+%% Part 1: \xmunits[<intent>]{<unit>}
+%%   1 \xmunits{in.}  typesets  in.  (upright) and tags it as
+%%   <mi mathvariant="normal" intent=":unit">in</mi>.  Periods are printed but
+%%   left out of the MathML; ties (~) become spaces.  The optional argument
+%%   replaces ":unit" by a literal intent name spoken as written (hyphens, not
+%%   spaces):   \xmunits[square-feet]{sq.~ft.}
+%%   Works in text or math mode.  Without luamml it just typesets the unit.
+%%   Powers work:  \xmunits{m}^2  gives <msup><mi intent=":unit">m</mi><mn>2</mn></msup>.
+%%   For compound units write each part separately:  \xmunits{m}/\xmunits{s}.
+%%   \xmdeg  is the degree sign as a unit:  90\xmdeg  prints 90° with the unit intent.
+%%
+%% Part 2: theorem heads as heading levels
+%%   "Theorem 1 (Name)." is tagged H<n>, one level below the heading level of
+%%   the innermost enclosing section, so heading levels never skip.  Works
+%%   with the kernel \newtheorem and with amsthm.  Proofs keep a Caption;
+%%   change the list with \thmheadingexclude{proof,solution}.
+%%
+%% Part 3: title as H1
+%%   The \maketitle title is role-mapped to H1 and every sectioning level is
+%%   moved down one (article: section=H2 ... subparagraph=H6;
+%%   book: chapter=H2 ... paragraph=H6).  Package option  notitlemap
+%%   switches this off.  Do not also set these role maps in the preamble.
+%%
+%% Parts 4-7: math intents (kernel \MathMLintent / \MathMLarg)
+%%   \xmabs{x}        |x|      absolute-value($x)
+%%   \xmdet{A}        |A|      determinant($x)
+%%   \xmpoint{2,5}    (2,5)    point($a1,$a2,...)  any number of coordinates
+%%   \xminterval{[a,b)}        closed/open/closed-open/open-closed-interval($a,$b)
+%%
+%% Part 8: \xmnewfunction[<spoken-name>]{\cmd}{<symbol>}
+%%   \xmnewfunction{\F}{\mathcal{F}}  then  \F[x]  is read "script F of x",
+%%   \F[f](t) as "script F of f of t", and \F alone is a function symbol.
+%%
+%% Part 9: \xmcompose{f}{g}  prints f \circ g, read "f composed with g";
+%%   \xmcompose{f}{g}(x) prints (f \circ g)(x), read "f composed with g of x".
+%%
+%% Part 10: one-off functions, vectors, linear algebra (W3C core concepts)
+%%   \xmfunction{R}(x)   R(x)       read "R of x" for any letter; (x,y) allowed;
+%%                       \xmfunction{R} alone tags R as a function symbol
+%%   \xminv{f}           f^{-1}     inverse:postfix($f);  \xminv{f}(x) applies it to x
+%%   \xmtrans[T]{A}      A^T        transpose:postfix($m); optional argument = the symbol
+%%   \xmvec{v}           \mathbf{v} vector($v);   \xmvec*{v} prints \vec{v}
+%%   \xmunitvec{v}       \hat{\mathbf{v}}  unit-vector($v);  \xmunitvec*{v} prints \hat{v}
+%%   \xmdot{u}{v}        u \cdot v  dot-product:infix($a,$b)
+%%   \xmcross{u}{v}      u \times v cross-product:infix($a,$b)
+%%   \xmnorm[norm]{v}    ||v||      norm($v);  \xmnorm[magnitude]{v} for that concept
+%%   \xmcard{A}          |A|        cardinality($s)
+%%
+%% Part 11: \xmblank[<width>]  a blank for the student to fill in
+%%   Name: \xmblank[2.5in]   prints a writing line and tags it so that a screen
+%%   reader says "blank space" (a bare rule would be skipped in silence).
+%%   Default width 1.5in.  Use it in text, not inside math: write
+%%   $f'(2) =$ \xmblank .  \xmblankspoken{answer blank} changes the spoken words.
+%%   Adapted from \answerline in ximeraExam.sty.
+%%
+%% Part 12: the Ximera class
+%%   With \documentclass{ximera} or {xourse} the package repairs two things
+%%   that otherwise stop a tagged document from compiling: a missing \author
+%%   (crash at \end{document}) and the title lines of \maketitle (tagging
+%%   error about begin and end structures).  It also tags the Ximera title
+%%   as H1, which the class does not do.  See Part 12 below.
+%%   On TeX Live 2026, load the package before the class:
+%%       \DocumentMetadata{...}
+%%       \RequirePackage{TailorSwiftBot_Nov_2026}
+%%       \documentclass{ximera}
+%%   Loaded with \usepackage after the class, the class itself stops with
+%%   "Option clash for package enumitem" and "Unknown option `pagestyles'".
+%%
+%% Part 13: tabularray tables (tblr) tagged as tables
+%%   LaTeX's tagging does not support tabularray; in a tagged PDF the cells
+%%   of a tblr are loose paragraphs.  With this package and tagging active, a
+%%   tblr is read by tabularray as usual and then typeset as a tabular (or
+%%   tabularx), which is tagged as a table.  Four settings, written with the
+%%   other settings of the table, describe it:
+%%       rowhead = 1      the first row holds column headers (tabularray key)
+%%       xmcolhead = 1    the first column holds row headers
+%%       caption = {...}  a caption, printed above the table
+%%       summary = {...}  a sentence on how the table is laid out
+%%   \begin{tblr}{colspec={lcc}, rowhead=1, xmcolhead=1, caption={Scores}}
+%%   The document loads tabularray itself; nothing else is needed.  Without
+%%   tagging the table is tabularray's own and the three new settings are
+%%   ignored.  Not converted: longtblr, and tables in math mode.
+%%
+%% Part 14: \xmlang{<language>}{<text>}  words in another language
+%%   The word \xmlang{el}{τέλειος} means complete.
+%%   In a tagged PDF the text is marked with its language (a Span with the
+%%   attribute Lang), so that a screen reader can switch voice for it and
+%%   back.  The first argument is a language code: el Greek, grc ancient
+%%   Greek, fr French, de German, es Spanish, la Latin, ru Russian, zh
+%%   Chinese, ...  For text inside one paragraph, not for whole paragraphs.
+%%   Note that babel's \foreignlanguage does not set this mark.
+%%   Greek and Cyrillic: the default font has neither alphabet.  For a
+%%   language written in one of them (el, grc, ru, uk, be, bg, sr, mk, kk,
+%%   ky, mn, tg) \xmlang sets its text in CMU Serif, which has both and
+%%   matches the default font, so \xmlang{uk}{Михайло Кравчук} just works
+%%   (LuaLaTeX).  Change the font by redefining \xmlangfont.  Other scripts
+%%   (Chinese, Arabic, Hebrew, ...) need a font you set up yourself.
+%%
+%% Part 15: \xmalt{<description>}  alternative text for a picture
+%%   \includegraphics[width=4in]{photo.png}
+%%   \xmalt{Two people standing on a sidewalk.}
+%%   Write \xmalt directly after the picture it describes: after
+%%   \includegraphics, after a tikzpicture, or after Ximera's image
+%%   environment (inside it works too).  In a tagged PDF the description
+%%   becomes the Alt text of that picture's Figure tag, which is what a
+%%   screen reader reads in place of the picture; it is not printed.
+%%   Without \xmalt, LaTeX uses the file name as Alt text ("photo.png"),
+%%   and a tikzpicture gets "Picture without a description".
+%%   \includegraphics[alt={...}] and \begin{tikzpicture}[alt={...}], which
+%%   LaTeX provides itself, also work; \xmalt is the form that Ximera web
+%%   pages understand as well.
+%%
+%% Fixity properties (v1.9).  composed-with, dot-product and cross-product carry
+%%   the property :infix, and inverse and transpose carry :postfix, so that a
+%%   reader says "f composed with g", "f inverse", "A transpose".  Without the
+%%   property, MathCAT versions that do not know these names read them as a
+%%   function call: "composed with of f comma g", "inverse of f".
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{TailorSwiftBot_Nov_2026}[2026/11/22 v2.5 Units and math intents, theorem heads as headings, title as H1, fill-in blanks, Ximera class support, tabularray tables, language marks, alt text for pictures]
+\newif\ifTailorSwiftBot@titlemap \TailorSwiftBot@titlemaptrue
+\DeclareOption{notitlemap}{\TailorSwiftBot@titlemapfalse}
+\ProcessOptions\relax
+
+%% Loading before the class.
+% With the Ximera class on TeX Live 2026 the package has to be loaded before
+% \documentclass (see Part 12):
+%     \DocumentMetadata{...}
+%     \RequirePackage{TailorSwiftBot_Nov_2026}
+%     \documentclass{ximera}
+% \documentclass is disabled once a class has been read, which tells the two
+% cases apart.  Code that depends on the class is handed to \tsb@afterclass:
+% it runs at once when the class is already there, and otherwise just before
+% \begin{document}.
+\newif\ifTailorSwiftBot@preclass
+\ifx\documentclass\@twoclasseserror \else \TailorSwiftBot@preclasstrue \fi
+% Heading level of the last Ximera title that was tagged (Part 12); 0 = none.
+\newcount\tsb@ximera@titlelevel
+\ifTailorSwiftBot@preclass
+  \newcommand\tsb@afterclass[1]{\AddToHook{begindocument/before}{#1}}
+\else
+  \newcommand\tsb@afterclass[1]{#1}
+\fi
+% Two clashes between ximera.cls and the tagging code of TeX Live 2026, both
+% while the class is being read, so they can only be prevented from here.
+%  * The tagging code has loaded its own version of enumitem, without
+%    options; the class then asks for enumitem with the option "inline":
+%    "Option clash for package enumitem".  Record "inline" as given.
+%  * The tagging code replaces titlesec by its own version, which does not
+%    know the option "pagestyles" the class uses: "Unknown option
+%    `pagestyles'", after which \newpagestyle and \sethead are undefined.
+%    That option only loads the package titleps, so declare it to do that.
+\ifTailorSwiftBot@preclass
+  \@namedef{opt@enumitem.sty}{inline}
+  \@ifundefined{ds@pagestyles}
+    {\@namedef{ds@pagestyles}{\AtEndOfPackage{\RequirePackage{titleps}}}}{}
+\fi
+
+\ExplSyntaxOn
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Part 1: \xmunits
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\seq_new:N \l__tsb_units_seq
+
+% A period inside a unit abbreviation is printed but kept out of the MathML:
+% the "." noad is told to produce no MathML at all (core = false).
+\cs_new_protected:Npn \__tsb_units_dropdot:
+  {
+    \cs_if_exist:NTF \luamml_annotate:en
+      { \luamml_annotate:en { core = false } { . } }
+      { . }
+  }
+
+% Typeset the unit as typed: letters upright via \mathrm (luamml merges the
+% letters of one \mathrm group into a single <mi>), periods dropped from the
+% MathML, ties (~) kept as spaces.
+\cs_new_protected:Npn \__tsb_units_body:n #1
+  {
+    \seq_set_split:Nnn \l__tsb_units_seq { . } {#1}
+    \seq_map_indexed_inline:Nn \l__tsb_units_seq
+      {
+        \int_compare:nNnT {##1} > { 1 } { \__tsb_units_dropdot: }
+        \tl_if_empty:nF {##2} { \mathrm{##2} }
+      }
+  }
+
+% #1 = intent value (string), #2 = unit as typed
+% The intent is added as an attribute to the node luamml builds itself, so the
+% <mi> keeps its marked content (NVDA rebuilds the MathML from the structure
+% tree and drops text that is not inside a MathML leaf).
+\cs_new_protected:Npn \__tsb_units_math:nn #1#2
+  {
+    \cs_if_exist:NTF \luamml_attribute:een
+      { \luamml_attribute:een { intent } {#1} { { \__tsb_units_body:n {#2} } } }
+      { { \__tsb_units_body:n {#2} } }
+  }
+
+% \xmunits[<intent>]{<unit>}
+\NewDocumentCommand \xmunits { O{:unit} m }
+  {
+    \mode_if_math:TF
+      { \__tsb_units_math:nn {#1} {#2} }
+      { \( \__tsb_units_math:nn {#1} {#2} \) }
+  }
+
+% \xmdeg : the degree sign as a unit, 90\xmdeg -> 90° tagged <mi intent=":unit">°</mi>.
+% The sign has to be a real character of a math font: the upright math font
+% that \xmunits uses for letters has no degree sign, and \textdegree is not
+% allowed in math, so "90\xmunits{\textdegree}" tagged the sign but printed
+% nothing.  Here the sign is taken from the text font, declared as a math
+% symbol, which prints it and keeps it inside its own <mi>.
+\cs_if_exist:cTF { T@TU }
+  {
+    \DeclareSymbolFont { tsbtext } { TU } { lmr } { m } { n }
+    \DeclareMathSymbol { \tsb@degsym } { \mathord } { tsbtext } { "B0 }
+    \cs_new_protected:Npn \__tsb_deg:
+      {
+        \cs_if_exist:NTF \luamml_attribute:een
+          { \luamml_attribute:een { intent } { :unit } { { \tsb@degsym } } }
+          { \tsb@degsym }
+      }
+    \NewDocumentCommand \xmdeg { }
+      { \mode_if_math:TF { \__tsb_deg: } { \( \__tsb_deg: \) } }
+  }
+  { \NewDocumentCommand \xmdeg { } { \xmunits { \textdegree } } }
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Part 2: theorem heads as heading levels
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\int_new:N   \l__tsb_level_int
+\tl_new:N    \l__tsb_tag_tl
+\clist_new:N \l__tsb_exclude_clist
+\clist_set:Nn \l__tsb_exclude_clist { proof }
+\bool_new:N  \l__tsb_titlemap_bool
+
+% \thmheadingexclude{proof,solution}
+%   Environments whose head should stay a Caption rather than become a heading.
+\NewDocumentCommand \thmheadingexclude { m }
+  { \clist_set:Nn \l__tsb_exclude_clist {#1} }
+
+% ---- heading level of the innermost open section ---------------------------
+% Preferred: read the RoleMap entry of that section's heading tag (what AT
+% actually sees), e.g. section -> H2.  Fallback: toclevel arithmetic.
+\cs_generate_variant:Nn \str_case:nnF { VnF }
+\cs_new:Npn \__tsb_tag_head:n #1 { \__tsb_tag_head_aux:w #1 / \q_stop }
+\cs_new:Npn \__tsb_tag_head_aux:w #1 / #2 \q_stop {#1}
+
+% #1 = section level (toclevel, as digits).  Sets \l__tsb_level_int to the
+% H number of that section's heading, or to 0 if it cannot be determined.
+\cs_new_protected:Npn \__tsb_lookup_level:n #1
+  {
+    \int_zero:N \l__tsb_level_int
+    \bool_lazy_all:nT
+      {
+        { \int_compare_p:nNn {#1} > { -2 } }
+        { \int_compare_p:nNn {#1} < { 6 } }
+        { \cs_if_exist_p:N \UseStructureName }
+        { \cs_if_exist_p:N \g__tag_role_rolemap_prop }
+      }
+      {
+        \tl_set:Ne \l__tsb_tag_tl
+          { \__tsb_tag_head:n { \UseStructureName { sec/#1/title } } }
+        % follow the role map up to three steps: section -> ... -> H2
+        \prg_replicate:nn { 3 }
+          {
+            \prop_get:NVNT \g__tag_role_rolemap_prop \l__tsb_tag_tl \l_tmpa_tl
+              { \tl_set_eq:NN \l__tsb_tag_tl \l_tmpa_tl }
+          }
+        \str_case:VnF \l__tsb_tag_tl
+          {
+            {H1}{ \int_set:Nn \l__tsb_level_int {1} }
+            {H2}{ \int_set:Nn \l__tsb_level_int {2} }
+            {H3}{ \int_set:Nn \l__tsb_level_int {3} }
+            {H4}{ \int_set:Nn \l__tsb_level_int {4} }
+            {H5}{ \int_set:Nn \l__tsb_level_int {5} }
+            {H6}{ \int_set:Nn \l__tsb_level_int {6} }
+          }
+          { }
+      }
+  }
+
+% Theorem head = heading number of enclosing section + 1, clamped to H1..H6.
+% (The 2026 section stack always holds a bottom entry {Document}{-100}{..};
+%  the clamp turns that into H1.)
+\cs_new_protected:Npn \__tsb_compute_level:
+  {
+    \int_zero:N \l__tsb_level_int
+    \seq_if_empty:NF \g__tag_sec_stack_seq
+      {
+        \seq_get:NN \g__tag_sec_stack_seq \l_tmpa_tl
+        \int_set:Nn \l_tmpa_int { \exp_last_unbraced:NV \use_ii:nnn \l_tmpa_tl }
+        \exp_args:Ne \__tsb_lookup_level:n { \int_use:N \l_tmpa_int }
+        % fallback: toclevel arithmetic (+1 with \chapter, +1 with the title map)
+        \int_compare:nNnT \l__tsb_level_int = { 0 }
+          {
+            \int_compare:nNnT \l_tmpa_int > { -2 }
+              {
+                \int_set:Nn \l__tsb_level_int { \l_tmpa_int }
+                \cs_if_exist:NT \chapter { \int_incr:N \l__tsb_level_int }
+                \bool_if:NT \l__tsb_titlemap_bool { \int_incr:N \l__tsb_level_int }
+              }
+          }
+      }
+    % No section is open.  In a Ximera document the title is a heading too
+    % (Part 12), so the theorem head goes one level below the title.
+    \int_compare:nNnT \l__tsb_level_int = { 0 }
+      {
+        \int_compare:nNnT \tsb@ximera@titlelevel > { 0 }
+          { \int_set:Nn \l__tsb_level_int { \tsb@ximera@titlelevel } }
+      }
+    \int_incr:N \l__tsb_level_int
+    \int_set:Nn \l__tsb_level_int
+      { \int_max:nn { 1 } { \int_min:nn { 6 } { \l__tsb_level_int } } }
+  }
+
+% The kernel emits every theorem-like and proof head through the tagging
+% socket captionedtext/caption and wraps it in a Caption.  Replace the plug:
+% H<n> for theorem-like environments, Caption for excluded ones (proof).
+% Theorem and proof blocks share the tag "theorem-like", so the environment
+% name (\l__block_env_name_tl, set by the kernel block code) tells them apart.
+\NewTaggingSocketPlug{captionedtext/caption}{heading}
+  {
+    \bool_set_false:N \l_tmpa_bool
+    \cs_if_exist:NT \l__block_env_name_tl
+      {
+        \clist_if_in:NVT \l__tsb_exclude_clist \l__block_env_name_tl
+          { \bool_set_true:N \l_tmpa_bool }
+      }
+    \bool_if:NTF \l_tmpa_bool
+      { \tag_struct_begin:n { tag = Caption } }
+      {
+        \__tsb_compute_level:
+        \tag_struct_begin:n { tag = H \int_use:N \l__tsb_level_int }
+      }
+    #2
+    \tag_struct_end:
+  }
+\AssignTaggingSocketPlug{captionedtext/caption}{heading}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Part 3: title as H1, sections shifted down one level
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% latex-lab tags the \maketitle title with a tag that has no heading level, so
+% heading navigation skips it.  Map it to H1 and move every sectioning level
+% down one so the sections sit under the title instead of beside it.
+%
+% The names of these tags depend on the LaTeX release (see the top of this
+% file), so they are not written out here:
+%   * Headings.  \UseStructureName{sec/<level>/title} gives the tag of the
+%     heading at that level: "section" on the older releases,
+%     "section-heading" from 2026-11-01.  Levels are LaTeX's own: 0 chapter,
+%     1 section, 2 subsection, 3 subsubsection, 4 paragraph, 5 subparagraph.
+%     If the answer has the form <tag>/<namespace>, the namespace is taken
+%     from it.  Otherwise the sectioning tags live in the "latex" namespace
+%     (article-like classes) or the "latex-book" namespace (classes with
+%     \chapter).
+%   * Title.  "Title" and "title" on the older releases, "title-text" from
+%     2026-11-01.  All three are mapped; a name the release does not use
+%     does no harm.  These names are case-sensitive.
+% The global RoleMap is keyed by tag name alone, so only the family the class
+% uses is mapped.  That choice depends on the class (\chapter), so the whole
+% part waits for the class when the package is loaded first.
+\seq_new:N \l__tsb_map_seq
+\tl_new:N  \l__tsb_map_tag_tl
+\tl_new:N  \l__tsb_map_ns_tl
+
+% #1 = sectioning level, #2 = heading number it is mapped to
+\cs_new_protected:Npn \__tsb_map_heading:nn #1#2
+  {
+    \tl_set:Ne \l__tsb_tag_tl { \UseStructureName { sec/#1/title } }
+    \seq_set_split:NnV \l__tsb_map_seq { / } \l__tsb_tag_tl
+    \tl_set:Ne \l__tsb_map_tag_tl { \seq_item:Nn \l__tsb_map_seq { 1 } }
+    \tl_set:Ne \l__tsb_map_ns_tl  { \seq_item:Nn \l__tsb_map_seq { 2 } }
+    \tl_if_empty:NT \l__tsb_map_ns_tl
+      {
+        \cs_if_exist:NTF \chapter
+          { \tl_set:Nn \l__tsb_map_ns_tl { latex-book } }
+          { \tl_set:Nn \l__tsb_map_ns_tl { latex } }
+      }
+    \tl_if_empty:NF \l__tsb_map_tag_tl
+      {
+        \exp_args:Ne \tagpdfsetup
+          {
+            role/new-tag =
+              {
+                tag = \l__tsb_map_tag_tl ,
+                tag-namespace = \l__tsb_map_ns_tl ,
+                role = H#2 ,
+                role-namespace = pdf2
+              }
+          }
+      }
+  }
+
+\tsb@afterclass
+  {
+    \legacy_if:nT { TailorSwiftBot@titlemap }
+      {
+        \bool_set_true:N \l__tsb_titlemap_bool
+        % the title: old names, then the name used from 2026-11-01
+        \tagpdfsetup { role/new-tag = Title/H1, role/new-tag = title/H1 }
+        \tagpdfsetup
+          { role/new-tag = { tag=title-text, tag-namespace=latex, role=H1, role-namespace=pdf2 } }
+        \cs_if_exist:NTF \UseStructureName
+          {
+            \cs_if_exist:NTF \chapter
+              {
+                % book-like: chapter = H2 ... paragraph and subparagraph = H6
+                \__tsb_map_heading:nn { 0 } { 2 }
+                \__tsb_map_heading:nn { 1 } { 3 }
+                \__tsb_map_heading:nn { 2 } { 4 }
+                \__tsb_map_heading:nn { 3 } { 5 }
+                \__tsb_map_heading:nn { 4 } { 6 }
+                \__tsb_map_heading:nn { 5 } { 6 }
+              }
+              {
+                % article-like: section = H2 ... subparagraph = H6
+                \__tsb_map_heading:nn { 1 } { 2 }
+                \__tsb_map_heading:nn { 2 } { 3 }
+                \__tsb_map_heading:nn { 3 } { 4 }
+                \__tsb_map_heading:nn { 4 } { 5 }
+                \__tsb_map_heading:nn { 5 } { 6 }
+              }
+          }
+          {
+            % A LaTeX too old to be asked: the names of the older releases.
+            \cs_if_exist:NTF \chapter
+              {
+                \tagpdfsetup
+                  {
+                    role/new-tag = { tag=chapter,       tag-namespace=latex-book, role=H2, role-namespace=pdf2 },
+                    role/new-tag = { tag=section,       tag-namespace=latex-book, role=H3, role-namespace=pdf2 },
+                    role/new-tag = { tag=subsection,    tag-namespace=latex-book, role=H4, role-namespace=pdf2 },
+                    role/new-tag = { tag=subsubsection, tag-namespace=latex-book, role=H5, role-namespace=pdf2 },
+                    role/new-tag = { tag=paragraph,     tag-namespace=latex-book, role=H6, role-namespace=pdf2 },
+                    role/new-tag = { tag=subparagraph,  tag-namespace=latex-book, role=H6, role-namespace=pdf2 }
+                  }
+              }
+              {
+                \tagpdfsetup
+                  {
+                    role/new-tag = { tag=section,       tag-namespace=latex, role=H2, role-namespace=pdf2 },
+                    role/new-tag = { tag=subsection,    tag-namespace=latex, role=H3, role-namespace=pdf2 },
+                    role/new-tag = { tag=subsubsection, tag-namespace=latex, role=H4, role-namespace=pdf2 },
+                    role/new-tag = { tag=paragraph,     tag-namespace=latex, role=H5, role-namespace=pdf2 },
+                    role/new-tag = { tag=subparagraph,  tag-namespace=latex, role=H6, role-namespace=pdf2 }
+                  }
+              }
+          }
+      }
+  }
+
+% Used by Part 12: give the paragraphs of the current group the tag #1, with
+% no enclosing text-unit structure.  The keys of \tagtool were renamed in the
+% LaTeX release of 2026-11-01 (para-flattened became para/flattened, and
+% paratag is no longer a \tagtool key), so use whichever exists.
+\cs_new_protected:Npn \tsb@ximera@settag #1
+  {
+    \keys_if_exist:nnTF { tag / tool } { para/flattened }
+      { \tagtool { para/flattened = true } }
+      {
+        \keys_if_exist:nnT { tag / tool } { para-flattened }
+          { \tagtool { para-flattened = true } }
+      }
+    \keys_if_exist:nnTF { tag / tool } { para/tag }
+      { \tagtool { para/tag = #1 } }
+      { \tagtool { paratag = #1 } }
+  }
+
+%% Part 4: absolute value
+
+  \NewDocumentCommand \xmabs { m }
+    { \MathMLintent{absolute-value($x)}{{\left\lvert\MathMLarg{x}{{#1}}\right\rvert}} }
+
+%% Part 5: determinant
+      \NewDocumentCommand \xmdet { m }
+    { \MathMLintent{determinant($x)}{{\left\lvert\MathMLarg{x}{{#1}}\right\rvert}} }
+
+%% Part 6: points: 
+
+  \seq_new:N \l__xmpoint_seq
+  \tl_new:N  \l__xmpoint_intent_tl
+  \tl_new:N  \l__xmpoint_body_tl
+  % \xmpoint{x,y,...}: any number of coordinates, split at top-level commas.                                   
+  % A comma inside a coordinate must be braced, e.g. \xmpoint{1{,}5, 2}.
+  \NewDocumentCommand \xmpoint { m }
+    {
+      \seq_set_split:Nnn \l__xmpoint_seq { , } {#1}
+      \tl_clear:N \l__xmpoint_intent_tl
+      \tl_clear:N \l__xmpoint_body_tl
+      \seq_map_indexed_inline:Nn \l__xmpoint_seq
+        {
+          \int_compare:nNnT {##1} > {1}
+            {
+              \tl_put_right:Nn \l__xmpoint_intent_tl { , }
+              \tl_put_right:Nn \l__xmpoint_body_tl   { , }
+            }
+          \tl_put_right:Nn \l__xmpoint_intent_tl { $a##1 }
+          \tl_put_right:Nn \l__xmpoint_body_tl   { \MathMLarg{a##1}{{##2}} }
+        }
+      \MathMLintent { point( \l__xmpoint_intent_tl ) }
+        { { \left( \l__xmpoint_body_tl \right) } }
+    }
+
+%% Part 7: intervals: 
+  \tl_new:N  \l__xmint_tl
+  \tl_new:N  \l__xmint_left_tl
+  \tl_new:N  \l__xmint_right_tl
+  \tl_new:N  \l__xmint_mid_tl
+  \tl_new:N  \l__xmint_concept_tl
+  \seq_new:N \l__xmint_seq
+  \bool_new:N \l__xmint_lclosed_bool
+  \bool_new:N \l__xmint_rclosed_bool
+  % \xminterval{[a,b)}: the first and last characters are the brackets and decide
+  % the concept: [ ] closed, ( ) open.  Reversed brackets ]a,b[ also mean open.
+  \NewDocumentCommand \xminterval { m }
+    {
+      \tl_set:Nn \l__xmint_tl {#1}
+      \tl_set:Ne \l__xmint_left_tl  { \tl_head:N \l__xmint_tl }
+      \tl_set:Ne \l__xmint_right_tl { \tl_item:Nn \l__xmint_tl {-1} }
+      \tl_set:Ne \l__xmint_mid_tl   { \tl_range:Nnn \l__xmint_tl {2} {-2} }
+      \seq_set_split:NnV \l__xmint_seq { , } \l__xmint_mid_tl
+      \bool_set:Nn \l__xmint_lclosed_bool { \str_if_eq_p:Vn \l__xmint_left_tl  { [ } }
+      \bool_set:Nn \l__xmint_rclosed_bool { \str_if_eq_p:Vn \l__xmint_right_tl { ] } }
+      \bool_if:NTF \l__xmint_lclosed_bool
+        { \bool_if:NTF \l__xmint_rclosed_bool
+            { \tl_set:Nn \l__xmint_concept_tl { closed-interval } }
+            { \tl_set:Nn \l__xmint_concept_tl { closed-open-interval } } }
+        { \bool_if:NTF \l__xmint_rclosed_bool
+            { \tl_set:Nn \l__xmint_concept_tl { open-closed-interval } }
+            { \tl_set:Nn \l__xmint_concept_tl { open-interval } } }
+      \MathMLintent { \l__xmint_concept_tl ($a,$b) }
+        {
+          {
+            \exp_after:wN \left \l__xmint_left_tl
+            \MathMLarg{a}{{ \seq_item:Nn \l__xmint_seq {1} }} ,
+            \MathMLarg{b}{{ \seq_item:Nn \l__xmint_seq {2} }}
+            \exp_after:wN \right \l__xmint_right_tl
+          }
+        }
+    }
+
+%% Part 8: function symbols with bracket arguments
+%   \xmnewfunction[<spoken-name>]{\cmd}{<symbol>}
+%   defines \cmd with an optional [argument] and an optional (evaluation point):
+%     \cmd         the symbol alone, tagged intent=":function"
+%     \cmd[f]      symbol[f], a function application read "<symbol> of f"
+%                  (intent $f($x); with the optional name, <spoken-name>($x),
+%                  read "<spoken name> of f")
+%     \cmd[f](t)   symbol[f](t), tagged as the application above applied to t,
+%                  intent $g($y1), read "... of f of t".  Without this the
+%                  reader treats the (t) as a factor and says "times t".
+%     \cmd[f](s,t) several evaluation variables, split at top-level commas:
+%                  intent $g($y1,$y2).  A comma inside one variable must be
+%                  braced, e.g. (1{,}5, t).
+%   Example:  \xmnewfunction[Fourier-transform]{\FT}{\mathcal{F}}
+%             then  \FT[f](\xi)  and  \FT[f]  and  \FT
+%   Note: \cmd swallows a following [ ... ] or ( ... ) as its argument, as any
+%   optional argument does; write \cmd{}[0,1] if the bracket is not meant.
+\seq_new:N \l__tsb_fun_seq
+\tl_new:N  \l__tsb_fun_intent_tl
+\tl_new:N  \l__tsb_fun_body_tl
+% Split "(t1,t2,...)" at top-level commas into the intent list "$y1,$y2,..."
+% and the body "\MathMLarg{y1}{{t1}}, \MathMLarg{y2}{{t2}}, ...".
+\cs_new_protected:Npn \__tsb_fun_split:n #1
+  {
+    \seq_set_split:Nnn \l__tsb_fun_seq { , } {#1}
+    \tl_clear:N \l__tsb_fun_intent_tl
+    \tl_clear:N \l__tsb_fun_body_tl
+    \seq_map_indexed_inline:Nn \l__tsb_fun_seq
+      {
+        \int_compare:nNnT {##1} > {1}
+          {
+            \tl_put_right:Nn \l__tsb_fun_intent_tl { , }
+            \tl_put_right:Nn \l__tsb_fun_body_tl   { , }
+          }
+        \tl_put_right:Nn \l__tsb_fun_intent_tl { $y##1 }
+        \tl_put_right:Nn \l__tsb_fun_body_tl   { \MathMLarg{y##1}{{##2}} }
+      }
+  }
+\cs_new_protected:Npn \__tsb_fun_apply:nnn #1#2#3
+  { % #1 = intent of the application, #2 = application body, #3 = (t1,t2,...) or -NoValue-
+    \IfNoValueTF {#3}
+      { \MathMLintent{#1}{{#2}} }
+      {
+        % the application, applied to the evaluation point: $g($y1,$y2,...)
+        \__tsb_fun_split:n {#3}
+        \MathMLintent{ $g( \l__tsb_fun_intent_tl ) }
+          {{ \MathMLarg{g}{{ \MathMLintent{#1}{{#2}} }} ( \l__tsb_fun_body_tl ) }}
+      }
+  }
+\NewDocumentCommand \xmnewfunction { o m m }
+  {
+    \IfNoValueTF {#1}
+      {
+        \NewDocumentCommand #2 { o d() }
+          {
+            \IfNoValueTF {##1}
+              { \MathMLintent{:function}{{#3}} }
+              { \__tsb_fun_apply:nnn { $f($x) } { \MathMLarg{f}{{#3}} [ \MathMLarg{x}{{##1}} ] } {##2} }
+          }
+      }
+      {
+        \NewDocumentCommand #2 { o d() }
+          {
+            \IfNoValueTF {##1}
+              { \MathMLintent{:function}{{#3}} }
+              { \__tsb_fun_apply:nnn { #1($x) } { #3 [ \MathMLarg{x}{{##1}} ] } {##2} }
+          }
+      }
+  }
+
+%% Part 9: composition of functions
+%   \xmcompose{f}{g}      prints  f \circ g  tagged intent composed-with:infix($f,$g),
+%                         read "f composed with g" (W3C core concept, infix).
+%   \xmcompose{f}{g}(x)   prints  (f \circ g)(x)  and tags the application
+%                         of the composition to x, read "... of x".
+%   Nest for three or more:  \xmcompose{f}{\xmcompose{g}{h}}.
+\NewDocumentCommand \xmcompose { m m d() }
+  {
+    \IfNoValueTF {#3}
+      { \MathMLintent{composed-with:infix($f,$g)}{{ \MathMLarg{f}{{#1}} \circ \MathMLarg{g}{{#2}} }} }
+      {
+        \__tsb_fun_apply:nnn { composed-with:infix($f,$g) }
+          { ( \MathMLarg{f}{{#1}} \circ \MathMLarg{g}{{#2}} ) } {#3}
+      }
+  }
+%% Part 10: one-off functions, vectors, linear algebra
+%   All use W3C core concept names, so MathCAT has a speech rule for each.
+%   \lVert/\rVert need amsmath or unicode-math (as \lvert in Part 4 already does).
+
+% \xmfunction{R}(x): R(x) read "R of x" without declaring R first.  Several
+% variables (x,y) are split at top-level commas as in Part 8.  \xmfunction{R}
+% alone tags R as a function symbol.
+\NewDocumentCommand \xmfunction { m d() }
+  {
+    \IfNoValueTF {#2}
+      { \MathMLintent{:function}{{#1}} }
+      {
+        \__tsb_fun_split:n {#2}
+        \MathMLintent{ $f( \l__tsb_fun_intent_tl ) }
+          {{ \MathMLarg{f}{{#1}} ( \l__tsb_fun_body_tl ) }}
+      }
+  }
+
+% \xminv{f}: f^{-1} as inverse:postfix($f); \xminv{f}(x) applies it, read "... of x".
+% Also for matrices: \xminv{A}.
+\NewDocumentCommand \xminv { m d() }
+  {
+    \__tsb_fun_apply:nnn { inverse:postfix($f) } { {\MathMLarg{f}{{#1}}}^{-1} } {#2}
+  }
+
+% \xmtrans[<symbol>]{A}: A^T as transpose:postfix($m).  Optional argument replaces the
+% T, e.g. \xmtrans[\top]{A} or \xmtrans[\mathsf{T}]{A}.
+\NewDocumentCommand \xmtrans { O{T} m }
+  { \MathMLintent{transpose:postfix($m)}{{ {\MathMLarg{m}{{#2}}}^{#1} }} }
+
+% \xmvec{v}: bold v as vector($v);  \xmvec*{v}: arrow accent instead of bold.
+%
+% An argument reference $v must point at a *descendant* of the element that
+% carries the intent (MathML 4, 5.1 "reference"; MathCAT rejects a self
+% reference).  luamml collapses an <mrow> with one child onto that child, which
+% would put intent and arg on the same <mi>.  The empty \mathclose{} is kept by
+% luamml as an empty <mrow/>, so the wrapper stays a two-child <mrow> and the
+% intent sits above the letter.  (An empty group {} is dropped, but an accent
+% keeps the intent on its <mover> when a {} follows it, so accents use that.)
+\NewDocumentCommand \xmvec { s m }
+  {
+    \IfBooleanTF {#1}
+      { \MathMLintent{vector($v)}{{ \vec{ \MathMLarg{v}{{#2}} } {} }} }
+      { \MathMLintent{vector($v)}{{ \MathMLarg{v}{{ \mathbf{#2} }} \mathclose{} }} }
+  }
+
+% \xmunitvec{v}: hat over bold v as unit-vector($v);  \xmunitvec*{v}: hat only.
+\NewDocumentCommand \xmunitvec { s m }
+  {
+    \IfBooleanTF {#1}
+      { \MathMLintent{unit-vector($v)}{{ \hat{ \MathMLarg{v}{{#2}} } {} }} }
+      { \MathMLintent{unit-vector($v)}{{ \hat{ \MathMLarg{v}{{ \mathbf{#2} }} } {} }} }
+  }
+
+% \xmdot{u}{v}, \xmcross{u}{v}: infix products with both operands as arguments.
+\NewDocumentCommand \xmdot { m m }
+  { \MathMLintent{dot-product:infix($a,$b)}{{ \MathMLarg{a}{{#1}} \cdot \MathMLarg{b}{{#2}} }} }
+\NewDocumentCommand \xmcross { m m }
+  { \MathMLintent{cross-product:infix($a,$b)}{{ \MathMLarg{a}{{#1}} \times \MathMLarg{b}{{#2}} }} }
+
+% \xmnorm[<concept>]{v}: double bars as norm($v); [magnitude] is the other core name.
+\NewDocumentCommand \xmnorm { O{norm} m }
+  { \MathMLintent{#1($v)}{{ \left\lVert \MathMLarg{v}{{#2}} \right\rVert }} }
+
+% \xmcard{A}: |A| as cardinality($s) (Part 4's \xmabs would say absolute value).
+\NewDocumentCommand \xmcard { m }
+  { \MathMLintent{cardinality($s)}{{ \left\lvert \MathMLarg{s}{{#1}} \right\rvert }} }
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Part 11: \xmblank -- a blank for the student to fill in
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Adapted from \answerline in ximeraExam.sty.  The writing line is a bare rule,
+% which a screen reader would skip silently.  In a tagged build it is wrapped in
+% a Span whose ActualText names it, so the reader hears, for example,
+% "Name: blank space".  The push and pop pair suspends the enclosing paragraph's
+% marked content around the Span and does nothing when no marked content is open.
+
+\tl_new:N \g__tsb_blank_spoken_tl
+\tl_gset:Nn \g__tsb_blank_spoken_tl { blank~space }
+
+% \xmblankspoken{<words>}: change what is spoken for every later blank.
+\NewDocumentCommand \xmblankspoken { m }
+  { \tl_gset:Nn \g__tsb_blank_spoken_tl {#1} }
+
+\cs_new_protected:Npn \__tsb_blank_rule:n #1
+  { \rule [ -.2ex ] {#1} { .4pt } }
+
+% \xmblank[<width>]
+\NewDocumentCommand \xmblank { O{1.5in} }
+  {
+    \mode_if_math:TF
+      { \__tsb_blank_rule:n {#1} }
+      {
+        \mode_leave_vertical:
+        \cs_if_exist:NTF \tag_struct_begin:n
+          {
+            \tag_mc_end_push:
+            \tag_struct_begin:n
+              { tag = Span , actualtext = \g__tsb_blank_spoken_tl }
+            \tag_mc_begin:n { tag = Span }
+            \__tsb_blank_rule:n {#1}
+            \tag_mc_end:
+            \tag_struct_end:
+            \tag_mc_begin_pop:n { }
+          }
+          { \__tsb_blank_rule:n {#1} }
+      }
+  }
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Part 14: \xmlang -- words in another language
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% The text goes into a Span of its own that carries the language.  As with
+% \xmblank, the push and pop pair suspends the enclosing paragraph's marked
+% content around the Span and does nothing when no marked content is open.
+% In math mode, and without tagging, the text is typeset unchanged.
+
+% Greek and Cyrillic letters.  The default text font has neither.  For a
+% language written in one of those scripts, \xmlang sets its text in CMU
+% Serif, the Computer Modern design with Greek and Cyrillic added, which is
+% part of TeX Live.  (LuaLaTeX only.)  To use another font, redefine
+% \xmlangfont, for example \renewcommand\xmlangfont{\fontfamily{...}\selectfont},
+% or make it empty when the document's own font already has the letters.
+\bool_lazy_and:nnT { \sys_if_engine_luatex_p: } { \cs_if_exist_p:c { T@TU } }
+  {
+    \DeclareFontFamily { TU } { tsbcmu } { }
+    \DeclareFontShape { TU } { tsbcmu } { m }  { n }  { <-> "[cmunrm.otf]:mode=node;+tlig;" } { }
+    \DeclareFontShape { TU } { tsbcmu } { m }  { it } { <-> "[cmunti.otf]:mode=node;+tlig;" } { }
+    \DeclareFontShape { TU } { tsbcmu } { b }  { n }  { <-> "[cmunbx.otf]:mode=node;+tlig;" } { }
+    \DeclareFontShape { TU } { tsbcmu } { b }  { it } { <-> "[cmunbi.otf]:mode=node;+tlig;" } { }
+    \DeclareFontShape { TU } { tsbcmu } { bx } { n }  { <-> ssub * tsbcmu/b/n } { }
+    \DeclareFontShape { TU } { tsbcmu } { bx } { it } { <-> ssub * tsbcmu/b/it } { }
+    \DeclareFontShape { TU } { tsbcmu } { m }  { sl } { <-> ssub * tsbcmu/m/it } { }
+  }
+\NewDocumentCommand \xmlangfont { }
+  { \cs_if_exist:cT { TU+tsbcmu } { \fontfamily { tsbcmu } \selectfont } }
+\seq_new:N \l__tsb_lang_seq
+\cs_new_protected:Npn \__tsb_lang_text:nn #1 #2
+  {
+    % the part of the code before any hyphen: "el" from "el-GR"
+    \seq_set_split:Nnn \l__tsb_lang_seq { - } {#1}
+    \str_case_e:nnTF { \seq_item:Nn \l__tsb_lang_seq { 1 } }
+      {
+        { el } { } { grc } { }
+        { ru } { } { uk } { } { be } { } { bg } { } { sr } { } { mk } { }
+        { kk } { } { ky } { } { mn } { } { tg } { }
+      }
+      { \group_begin: \xmlangfont #2 \group_end: }
+      { #2 }
+  }
+
+% \xmlang{<language code>}{<text>}
+\NewDocumentCommand \xmlang { m m }
+  {
+    \mode_if_math:TF
+      { #2 }
+      {
+        \mode_leave_vertical:
+        \cs_if_exist:NTF \tag_struct_begin:n
+          {
+            \tag_mc_end_push:
+            \tag_struct_begin:n { tag = Span , lang = #1 }
+            \tag_mc_begin:n { tag = Span }
+            \__tsb_lang_text:nn {#1} {#2}
+            \tag_mc_end:
+            \tag_struct_end:
+            \tag_mc_begin_pop:n { }
+          }
+          { \__tsb_lang_text:nn {#1} {#2} }
+      }
+  }
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Part 15: \xmalt -- alternative text for a picture
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% \xmalt comes after the picture, so the Figure structure of the picture
+% already exists when the description is read.  The description is written
+% into that structure afterwards: \xmalt looks back through the structures
+% made so far for the newest Figure, and sets its Alt entry.  It only looks
+% back as far as the Figure that the previous \xmalt described, so that a
+% description can never land on an earlier, unrelated picture.
+%
+% This uses tagpdf's internal store of structures (there is no public way
+% to change a structure once it is made).  Should those internals change,
+% \xmalt warns and the picture keeps the Alt text LaTeX gave it.
+
+\int_new:N \g__tsb_alt_used_int
+\int_new:N \l__tsb_alt_n_int
+\bool_new:N \l__tsb_alt_found_bool
+\str_new:N \l__tsb_alt_str
+\msg_new:nnn { TailorSwiftBot } { alt-no-picture }
+  { \token_to_str:N \xmalt\c_space_tl found~no~picture~before~it~to~describe~\msg_line_context: . }
+
+\cs_new_protected:Npn \__tsb_alt_attach:n #1
+  {
+    \bool_set_false:N \l__tsb_alt_found_bool
+    \bool_lazy_and:nnT
+      { \cs_if_exist_p:N \c@g__tag_struct_abs_int }
+      { \cs_if_exist_p:N \__tag_struct_prop_gput:nnn }
+      {
+        \int_set:Nn \l__tsb_alt_n_int { \c@g__tag_struct_abs_int }
+        \int_while_do:nNnn { \l__tsb_alt_n_int } > { \g__tsb_alt_used_int }
+          {
+            \str_if_eq:eeTF
+              { \prop_item:cn { g__tag_struct_ \int_use:N \l__tsb_alt_n_int _prop } { S } }
+              { /Figure }
+              {
+                \bool_set_true:N \l__tsb_alt_found_bool
+                \int_gset_eq:NN \g__tsb_alt_used_int \l__tsb_alt_n_int
+                \str_set_convert:Nenn \l__tsb_alt_str
+                  { \text_purify:n {#1} } { default } { utf16/hex }
+                \exp_args:Nnne \__tag_struct_prop_gput:nnn
+                  { \int_use:N \l__tsb_alt_n_int } { Alt } { < \l__tsb_alt_str > }
+                \int_zero:N \l__tsb_alt_n_int
+              }
+              { \int_decr:N \l__tsb_alt_n_int }
+          }
+      }
+    \bool_if:NF \l__tsb_alt_found_bool
+      { \msg_warning:nn { TailorSwiftBot } { alt-no-picture } }
+  }
+\cs_generate_variant:Nn \str_set_convert:Nnnn { Ne }
+
+% With tagging: attach the description, print nothing.  Without tagging the
+% class's own \xmalt (Ximera prints the description in small grey type) is
+% left as it is; in other classes \xmalt then does nothing.
+\AddToHook { begindocument }
+  {
+    \bool_lazy_and:nnTF
+      { \cs_if_exist_p:N \tag_if_active:TF }
+      { ! \cs_if_exist_p:N \HCode }
+      {
+        \tag_if_active:TF
+          { \DeclareDocumentCommand \xmalt { +m } { \__tsb_alt_attach:n {#1} } }
+          { \ProvideDocumentCommand \xmalt { +m } { } }
+      }
+      { \ProvideDocumentCommand \xmalt { +m } { } }
+  }
+% A tikzpicture is not a Figure unless it is given a description, and then
+% \xmalt would find nothing to describe.  Make every tikzpicture a Figure
+% with a stand-in description; \xmalt, or the picture's own alt key,
+% replaces it.  (At the very end of \begin{document}: the tagging code
+% defines the alt key for tikz late.)
+\AddToHook { begindocument/end }
+  {
+    \bool_lazy_and:nnT
+      { \cs_if_exist_p:N \tikzpicture }
+      { \cs_if_exist_p:N \tag_if_active:TF }
+      {
+        \tag_if_active:T
+          {
+            % The setting has had different names: a tikz key
+            % "tagging-setup/alt" from LaTeX 2026 on, an l3keys key before.
+            \pgfkeysifdefined { /tikz/tagging-setup/alt/.@cmd }
+              { \tikzset { tagging-setup/alt = { Picture~without~a~description } } }
+              {
+                \keys_if_exist:nnT { tikz / tagging } { alt }
+                  { \keys_set:nn { tikz / tagging } { alt = { Picture~without~a~description } } }
+              }
+          }
+      }
+  }
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Part 13: tabularray tables (tblr) tagged as tables
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% LaTeX's tagging code can tag tabular and tabularx, with header cells, but
+% not tabularray: a tblr is built out of boxes, and in a tagged PDF every
+% cell comes out as a loose paragraph, with no rows, columns or headers.
+%
+% So when tagging is active, tabularray still reads the table exactly as the
+% author wrote it (colspec, \SetCell, hlines, ...), but the table is then
+% typeset as a tabular, or a tabularx when it has X columns, made from what
+% tabularray read.  rowhead and xmcolhead are passed on to the tagging code
+% as header rows and header columns, and a cell that spans rows or columns
+% is declared as such.  The corner, where header rows and header columns
+% cross, is an ordinary cell.  The caption and the summary are printed above
+% the table.  Nothing changes in how the table is written.
+%
+% Not converted (they are typeset by tabularray as before, untagged): a
+% table in math mode, and long tables (longtblr).  The look is plainer than
+% tabularray's: column types l, c, r, p{width} and X, and full rules.
+%
+% All of this happens only in a document that loads tabularray, and the
+% conversion only when tagging is active.  This package does not load
+% tabularray itself.
+
+% The keys xmcolhead, caption and summary (rowhead is tabularray's own), and
+% the two tabularray commands that are replaced, as soon as tabularray is
+% there.  tabularx is needed for tables with X columns.
+\AddToHook { package/tabularray/after }
+  {
+    \__tblr_keys_define:nn { table/inner }
+      {
+        xmcolhead .code:n = \__tblr_keys_gput:nn { xmcolhead } {#1},
+        caption   .code:n = \__tblr_keys_gput:nn { caption } {#1},
+        summary   .code:n = \__tblr_keys_gput:nn { summary } {#1},
+      }
+    \cs_new_eq:NN \__tsb_tbl_orig_build_whole: \__tblr_build_whole:
+    \cs_new_eq:NN \__tsb_tbl_orig_calc: \__tblr_calc_cell_and_line_sizes:
+    \IfDocumentMetadataTF { \RequirePackage{tabularx} } { }
+  }
+
+\int_new:N \l__tsb_tbl_rowhead_int
+\int_new:N \l__tsb_tbl_colhead_int
+\int_new:N \l__tsb_tbl_r_int
+\int_new:N \l__tsb_tbl_c_int
+\bool_new:N \l__tsb_tbl_x_bool
+\bool_new:N \l__tsb_tbl_first_bool
+\tl_new:N \l__tsb_tbl_spec_tl
+\tl_new:N \l__tsb_tbl_body_tl
+\tl_new:N \l__tsb_tbl_cell_tl
+\tl_new:N \l__tsb_tbl_align_tl
+\tl_new:N \l__tsb_tbl_text_tl
+\clist_new:N \l__tsb_tbl_rows_clist
+\clist_new:N \l__tsb_tbl_cols_clist
+
+%% l, c or r for the cell in row #1, column #2 (tabularray's default "j"
+%% and anything else become l).
+\cs_new:Npn \__tsb_tbl_halign:nn #1 #2
+  {
+    \str_case_e:nnF { \__tblr_data_item:neen { cell } {#1} {#2} { halign } }
+      { { c } { c } { r } { r } } { l }
+  }
+%% A rule to the left of column #1?
+\cs_new:Npn \__tsb_tbl_bar:n #1
+  {
+    \int_compare:nNnT
+      { 0 \__tblr_spec_item:ne { vline } { [\int_eval:n {#1}] / @vline-count } } > { 0 } { | }
+  }
+\cs_new_protected:Npn \__tsb_tbl_hline:n #1
+  {
+    \int_compare:nNnT
+      { 0 \__tblr_spec_item:ne { hline } { [\int_eval:n {#1}] / @hline-count } } > { 0 }
+      { \tl_put_right:Nn \l__tsb_tbl_body_tl { \hline } }
+  }
+
+%% The cell in row #1, column #2.
+\cs_new_protected:Npn \__tsb_tbl_cell:nn #1 #2
+  {
+    \tl_if_exist:cTF { l__tsb_tbl_skip_#1_#2_tl } { }
+      {
+        \bool_if:NTF \l__tsb_tbl_first_bool
+          { \bool_set_false:N \l__tsb_tbl_first_bool }
+          { \tl_put_right:Nn \l__tsb_tbl_body_tl { & } }
+        \tl_if_exist:cTF { l__tsb_tbl_under_#1_#2_tl }
+          {
+            %% Under a cell that spans rows: an empty cell of the same width.
+            \int_compare:nNnT { \tl_use:c { l__tsb_tbl_under_#1_#2_tl } } > { 1 }
+              {
+                \tl_put_right:Ne \l__tsb_tbl_body_tl
+                  { \exp_not:N \multicolumn { \tl_use:c { l__tsb_tbl_under_#1_#2_tl } } { l } { } }
+              }
+          }
+          {
+            \int_set:Nn \l__tsb_tbl_r_int
+              { \int_max:nn { 1 } { \__tblr_data_item:neen { cell } {#1} {#2} { rowspan } + 0 } }
+            \int_set:Nn \l__tsb_tbl_c_int
+              { \int_max:nn { 1 } { \__tblr_data_item:neen { cell } {#1} {#2} { colspan } + 0 } }
+            \tl_set:Ne \l__tsb_tbl_text_tl { \__tblr_spec_item:ne { text } { [#1][#2] } }
+            \tl_clear:N \l__tsb_tbl_cell_tl
+            \int_compare:nNnT { \l__tsb_tbl_r_int } > { 1 }
+              {
+                \tl_put_right:Ne \l__tsb_tbl_cell_tl
+                  { \exp_not:N \tagpdfsetup { table/multirow = \int_use:N \l__tsb_tbl_r_int } }
+              }
+            %% The corner, where header rows and header columns cross, is
+            %% an ordinary cell, as on the web page; see \__tsb_tbl_fix_corner:.
+            \bool_lazy_and:nnT
+              { \int_compare_p:nNn {#1} < { \l__tsb_tbl_rowhead_int + 1 } }
+              { \int_compare_p:nNn {#2} < { \l__tsb_tbl_colhead_int + 1 } }
+              { \tl_put_right:Nn \l__tsb_tbl_cell_tl { \__tsb_tbl_note_corner: } }
+            \tl_put_right:NV \l__tsb_tbl_cell_tl \l__tsb_tbl_text_tl
+            \tl_set:Ne \l__tsb_tbl_align_tl { \__tsb_tbl_halign:nn {#1} {#2} }
+            \bool_lazy_or:nnTF
+              { \int_compare_p:nNn { \l__tsb_tbl_c_int } > { 1 } }
+              { ! \str_if_eq_p:ee { \l__tsb_tbl_align_tl }
+                    { \__tsb_tbl_halign:nn { \int_use:N \c@rowcount } {#2} } }
+              {
+                \tl_put_right:Ne \l__tsb_tbl_body_tl
+                  {
+                    \exp_not:N \multicolumn { \int_use:N \l__tsb_tbl_c_int }
+                      {
+                        \int_compare:nNnT {#2} = { 1 } { \__tsb_tbl_bar:n { 1 } }
+                        \l__tsb_tbl_align_tl
+                        \__tsb_tbl_bar:n { #2 + \l__tsb_tbl_c_int }
+                      }
+                      { \exp_not:V \l__tsb_tbl_cell_tl }
+                  }
+              }
+              { \tl_put_right:NV \l__tsb_tbl_body_tl \l__tsb_tbl_cell_tl }
+            %% Remember which later cells this one covers.
+            \int_step_inline:nnn { #2 + 1 } { #2 + \l__tsb_tbl_c_int - 1 }
+              { \tl_set:cn { l__tsb_tbl_skip_#1_##1_tl } { } }
+            \int_step_inline:nnn { #1 + 1 } { #1 + \l__tsb_tbl_r_int - 1 }
+              {
+                \tl_set:ce { l__tsb_tbl_under_##1_#2_tl } { \int_use:N \l__tsb_tbl_c_int }
+                \int_step_inline:nnn { #2 + 1 } { #2 + \l__tsb_tbl_c_int - 1 }
+                  { \tl_set:cn { l__tsb_tbl_skip_##1_####1_tl } { } }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__tsb_tbl_build:
+  {
+    \group_begin:
+    \int_set:Nn \l__tsb_tbl_rowhead_int { \__tblr_prop_item:ne { inner } { rowhead } + 0 }
+    \int_set:Nn \l__tsb_tbl_colhead_int { \__tblr_prop_item:ne { inner } { xmcolhead } + 0 }
+    %% column specification
+    \tl_clear:N \l__tsb_tbl_spec_tl
+    \bool_set_false:N \l__tsb_tbl_x_bool
+    \int_step_inline:nn { \c@colcount }
+      {
+        \tl_put_right:Ne \l__tsb_tbl_spec_tl { \__tsb_tbl_bar:n {##1} }
+        \fp_compare:nNnTF { \__tblr_data_item:nen { column } {##1} { coefficient } } > { 0 }
+          {
+            \bool_set_true:N \l__tsb_tbl_x_bool
+            \tl_put_right:Nn \l__tsb_tbl_spec_tl { X }
+          }
+          {
+            \dim_compare:nNnTF { \__tblr_data_item:nen { column } {##1} { width } } > { 0pt }
+              {
+                \tl_put_right:Ne \l__tsb_tbl_spec_tl
+                  { p { \__tblr_data_item:nen { column } {##1} { width } } }
+              }
+              {
+                \tl_put_right:Ne \l__tsb_tbl_spec_tl
+                  { \__tsb_tbl_halign:nn { \int_use:N \c@rowcount } {##1} }
+              }
+          }
+      }
+    \tl_put_right:Ne \l__tsb_tbl_spec_tl { \__tsb_tbl_bar:n { \c@colcount + 1 } }
+    %% rows
+    \tl_clear:N \l__tsb_tbl_body_tl
+    \int_step_inline:nn { \c@rowcount }
+      {
+        \__tsb_tbl_hline:n {##1}
+        \bool_set_true:N \l__tsb_tbl_first_bool
+        \int_step_inline:nn { \c@colcount } { \__tsb_tbl_cell:nn {##1} {####1} }
+        \tl_put_right:Nn \l__tsb_tbl_body_tl { \\ }
+      }
+    \__tsb_tbl_hline:n { \c@rowcount + 1 }
+    %% header rows and columns, for the tagging code
+    \clist_clear:N \l__tsb_tbl_rows_clist
+    \int_step_inline:nn { \l__tsb_tbl_rowhead_int } { \clist_put_right:Nn \l__tsb_tbl_rows_clist {##1} }
+    \clist_clear:N \l__tsb_tbl_cols_clist
+    \int_step_inline:nn { \l__tsb_tbl_colhead_int } { \clist_put_right:Nn \l__tsb_tbl_cols_clist {##1} }
+    \use:e
+      {
+        \exp_not:N \tagpdfsetup
+          {
+            table/header-rows = { \l__tsb_tbl_rows_clist } ,
+            table/header-columns = { \l__tsb_tbl_cols_clist }
+          }
+      }
+    %% caption and summary, above the table
+    \tl_set:Ne \l__tsb_tbl_text_tl { \__tblr_prop_item:ne { inner } { caption } }
+    \tl_if_empty:NF \l__tsb_tbl_text_tl
+      { \mode_leave_vertical: { \bfseries \l__tsb_tbl_text_tl } \par }
+    \tl_set:Ne \l__tsb_tbl_text_tl { \__tblr_prop_item:ne { inner } { summary } }
+    \tl_if_empty:NF \l__tsb_tbl_text_tl
+      { \mode_leave_vertical: { \small \l__tsb_tbl_text_tl } \par }
+    \bool_if:NTF \l__tsb_tbl_x_bool
+      {
+        \use:e
+          {
+            \exp_not:n { \begin{tabularx} { \linewidth } } { \exp_not:V \l__tsb_tbl_spec_tl }
+            \exp_not:V \l__tsb_tbl_body_tl
+            \exp_not:n { \end{tabularx} }
+          }
+      }
+      {
+        \use:e
+          {
+            \exp_not:n { \begin{tabular} } { \exp_not:V \l__tsb_tbl_spec_tl }
+            \exp_not:V \l__tsb_tbl_body_tl
+            \exp_not:n { \end{tabular} }
+          }
+      }
+    \group_end:
+  }
+
+%% The corner.  The tagging code makes every cell of a header row and of a
+%% header column a header cell (TH), the corner included.  On the web page
+%% the corner is an ordinary cell, and the PDF follows that: each corner cell
+%% notes its structure number while it is typeset, and once the tagging code
+%% has marked the headers, at the end of the table, those cells are turned
+%% back into TD without a scope.
+\seq_new:N \g__tsb_tbl_corner_seq
+\cs_new_protected:Npn \__tsb_tbl_note_corner:
+  { \seq_gput_right:Ne \g__tsb_tbl_corner_seq { \tag_get:n { struct_num } } }
+\cs_new_protected:Npn \__tsb_tbl_fix_corner:
+  {
+    \seq_map_inline:Nn \g__tsb_tbl_corner_seq
+      {
+        \prop_if_exist:cT { g__tag_struct_##1_prop }
+          {
+            \__tag_struct_prop_gput:nnn {##1} { S } { /TD }
+            \prop_gremove:cn { g__tag_struct_##1_prop } { C }
+          }
+      }
+    \seq_gclear:N \g__tsb_tbl_corner_seq
+  }
+
+%% Is this table one that is converted?
+\prg_new_protected_conditional:Npnn \__tsb_tbl_if_convert: { TF }
+  {
+    \bool_if:NTF \l__tblr_math_mode_bool
+      { \prg_return_false: }
+      {
+        \tl_if_eq:enTF { \__tblr_spec_item:nn { outer } { portrait } } { long }
+          { \prg_return_false: } { \prg_return_true: }
+      }
+  }
+
+\AddToHook { begindocument }
+  {
+    \bool_lazy_all:nT
+      {
+        { \cs_if_exist_p:N \tag_if_active:TF }
+        { ! \cs_if_exist_p:N \HCode }
+        { \cs_if_exist_p:N \tabularx }
+        { \cs_if_exist_p:N \__tsb_tbl_orig_build_whole: }
+      }
+      {
+        \tag_if_active:T
+          {
+            %% tabularray typesets every cell once to measure it; that is
+            %% not needed for a converted table, and would be tagged.
+            \cs_set_protected:Npn \__tblr_calc_cell_and_line_sizes:
+              { \__tsb_tbl_if_convert:TF { } { \__tsb_tbl_orig_calc: } }
+            \cs_set_protected:Npn \__tblr_build_whole:
+              { \__tsb_tbl_if_convert:TF { \__tsb_tbl_build: } { \__tsb_tbl_orig_build_whole: } }
+            %% Turn the corner cells back into ordinary cells, right after
+            %% the tagging code has marked the header rows.
+            \bool_lazy_and:nnT
+              { \cs_if_exist_p:N \__tbl_set_header_rows: }
+              { \cs_if_exist_p:N \__tag_struct_prop_gput:nnn }
+              {
+                \cs_new_eq:NN \__tsb_tbl_orig_set_header_rows: \__tbl_set_header_rows:
+                \cs_set_protected:Npn \__tbl_set_header_rows:
+                  { \__tsb_tbl_orig_set_header_rows: \__tsb_tbl_fix_corner: }
+              }
+          }
+      }
+  }
+\ExplSyntaxOff
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Part 12: the Ximera class
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Two things in ximera.cls (and xourse.cls) stop a tagged document from
+% compiling.  Both are repaired here, so the class itself stays as it is.
+% Nothing in this part runs with any other class.
+% On TeX Live 2026 there are two more, which happen while the class is being
+% read; for those the package must be loaded before \documentclass (see
+% "Loading before the class" near the top of this file).
+%
+% (a) No \author.  Until \author is used, \@author is a macro that issues
+%     the warning "No \author given".  article's \maketitle empties it;
+%     Ximera's does not.  With \DocumentMetadata the author is also written
+%     into the PDF's metadata, and turning that warning macro into plain
+%     text never ends: "TeX capacity exceeded, sorry [input stack size]" at
+%     \end{document}.  If no author was given in the preamble, \@author is
+%     made empty at \begin{document} and the warning is issued once here.
+%     \author after \begin{document} still works.
+%
+% (b) \maketitle.  Ximera sets the title lines with {\flushleft ... \par}.
+%     \flushleft is the start of the flushleft environment; the closing
+%     brace does not end it.  Untagged LaTeX does not notice, but the
+%     tagging code counts a block begun and never ended: "The number of
+%     automatic begin (..) and end (..) structures differs".  Ximera has
+%     three versions of \maketitle and swaps them while the document runs
+%     (\chapterstyle, \sectionstyle), so \maketitle is not patched.
+%     Instead, \flushleft used on its own, outside \begin{flushleft}, sets
+%     the text ragged right with the space above that the environment would
+%     have added, and starts no block.  \begin{flushleft} is unchanged.
+%
+% (c) The title is not a heading.  LaTeX tags the title by patching the
+%     standard \maketitle.  Ximera's own \maketitle only switches to a large
+%     bold font and prints the text, so the title is tagged as an ordinary
+%     paragraph, and Part 3 finds no title tag to turn into H1.  Nothing in
+%     the class marks the title line, so it is recognised by how the class
+%     typesets it: {\flushleft\LARGE ...} is the title, tagged H1;
+%     {\flushleft\Large ...}, the \sectionstyle version, is tagged H2.  The
+%     smaller line above it (\@pretitle) stays a paragraph.  Section headings
+%     are already one level down (Part 3), and a theorem head that is not
+%     inside a section goes one level below the title (Part 2).  The package
+%     option notitlemap switches this off together with Part 3.
+%     If ximera.cls changes how \maketitle sets the title, this stops
+%     recognising it and the title is a plain paragraph again; nothing breaks.
+\newcommand\tsb@ximera@noauthor{\@latex@warning@no@line{No \noexpand\author given}}
+\newcommand\tsb@ximera@envname{flushleft}
+\newcommand\tsb@ximera@flushleft{%
+  \ifx\@currenvir\tsb@ximera@envname
+    \expandafter\tsb@ximera@flushleft@env
+  \else
+    \expandafter\tsb@ximera@flushleft@decl
+  \fi}
+\newcommand\tsb@ximera@flushleft@decl{%
+  \ifvmode
+    \skip@\topsep \advance\skip@\partopsep
+    \addvspace\skip@
+  \else
+    \unskip\par\addvspace\topsep
+  \fi
+  \raggedright\parindent\z@
+  \futurelet\tsb@ximera@next\tsb@ximera@titlecheck}
+% (c) the title line.  \LARGE follows \flushleft in \maketitle and in the
+% \chapterstyle version, \Large in the \sectionstyle version, where the
+% activity is a section of a larger chapter.  \tagtool changes the tag of the
+% paragraphs in the current group, which is the title line and nothing else.
+\newcommand\tsb@ximera@titlecheck{%
+  \ifx\tsb@ximera@next\LARGE
+    \tsb@ximera@tagtitle{1}%
+  \else
+    \ifx\tsb@ximera@next\Large \tsb@ximera@tagtitle{2}\fi
+  \fi}
+\newcommand\tsb@ximera@tagtitle[1]{%
+  \ifTailorSwiftBot@titlemap
+    \@ifundefined{tagtool}{}{%
+      \global\tsb@ximera@titlelevel=#1\relax
+      \tsb@ximera@settag{H#1}}%
+  \fi}
+% Ximera's image environment scales its contents with \resizebox.  A
+% \caption written inside it, which works on the web page, cannot be typeset
+% there in print: the PDF build stops with errors.  Take the caption out of
+% the box and set it after the picture.  (\xmalt inside the environment is
+% no problem: see Part 15.)
+\let\tsb@img@cap\@empty
+\newcommand\tsb@ximera@image{%
+  \@ifundefined{RenewEnviron}{}{%
+    \RenewEnviron{image}[1][3in]{%
+      \global\let\tsb@img@cap\@empty
+      \begin{center}%
+        \begingroup
+        \renewcommand\caption[2][]{\gdef\tsb@img@cap{####2}}%
+        \resizebox{##1}{!}{\BODY}%
+        \endgroup
+      \end{center}%
+      \ifx\tsb@img@cap\@empty\else
+        \@ifundefined{@captype}%
+          {{\par\centering\small\tsb@img@cap\par}}%
+          {\caption{\tsb@img@cap}}%
+      \fi}}}
+\newcommand\tsb@ximera@setup{%
+  \tsb@ximera@image
+  \AddToHook{begindocument/end}{%
+    \ifx\@author\tsb@ximera@noauthor
+      \PackageWarningNoLine{TailorSwiftBot}{No \string\author\space given}%
+      \gdef\@author{}%
+    \fi
+    \let\tsb@ximera@flushleft@env\flushleft
+    \let\flushleft\tsb@ximera@flushleft}}
+\tsb@afterclass{%
+  \@ifclassloaded{ximera}{\tsb@ximera@setup}
+    {\@ifclassloaded{xourse}{\tsb@ximera@setup}{}}}
+\endinput

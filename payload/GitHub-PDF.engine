@@ -1,0 +1,395 @@
+#!/bin/bash
+# GitHub-PDF.engine  --  a TeXShop engine
+#
+# One press of Typeset does all of this for the file you are editing:
+#
+#   1. commits your changes and pushes them to GitHub,
+#   2. has GitHub compile the document (newest TeX Live, not the one on
+#      this Mac),
+#   3. waits for the compile to finish, showing progress in the console,
+#   4. downloads the PDF,
+#   5. opens it in Adobe Acrobat.
+#
+# The file must be inside a folder cloned from GitHub (for example
+# ~/Documents/GitHub/papers or ~/Documents/GitHub/ximera-sandbox).
+#
+# Two kinds of repository are handled:
+#
+#   * One with the workflow .github/workflows/build-pdf.yml (the "papers"
+#     repository). The engine asks GitHub to compile exactly this file.
+#     If the repository also has build-on-commit.yml, GitHub compiles by
+#     itself on every push and commits the PDF into the document's folder
+#     on GitHub; the engine then waits for that build and takes its PDF,
+#     and only asks for a compile when there was nothing new to push.
+#   * Any other (the Ximera sandbox). The push itself starts the normal
+#     build, which rebuilds the website too; the engine takes this page's
+#     tagged PDF out of the result.
+#
+# To use it: choose "GitHub-PDF" in the menu next to the Typeset button, or
+# put this line at the top of the .tex file:
+#
+#     % !TEX TS-program = GitHub-PDF
+#
+# The PDF is saved under ~/Downloads/GitHub-PDF/, not next to the .tex
+# file, so that it is not committed by accident. Its name carries the time
+# of the download; only the newest one of each document is kept.
+#
+# Expect a few minutes per press: GitHub has to start a machine with TeX
+# Live on it each time.
+
+# Everything is inside one function that is called on the last line. bash
+# then reads the whole file before it starts, so editing this file while a
+# compile is under way cannot derail that compile.
+main() {
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH:$HOME/Library/TeXShop/bin/github-cli"
+
+# A short diary of each run, so that problems can be traced afterwards:
+# ~/Library/TeXShop/GitHub-PDF.log (only the last 200 lines are kept).
+logfile="$HOME/Library/TeXShop/GitHub-PDF.log"
+note() { printf '%s  %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$logfile" 2>/dev/null; }
+if [ -f "$logfile" ]; then tail -200 "$logfile" > "$logfile.tmp" 2>/dev/null && mv "$logfile.tmp" "$logfile"; fi
+note "=== start pid $$, file $1"
+note "signals ignored on entry: $(trap -p | tr '\n' ' ')"
+trap 'note "exit"' EXIT
+
+# If TeXShop stops listening (Abort may simply close the console's end of
+# the connection), a line cannot be delivered; treat that as an abort too.
+say() { printf '%s\n' "$*" 2>/dev/null || on_abort "console closed"; }
+fail() { say ""; say "STOPPED: $*"; note "stopped: $*"; exit 1; }
+
+# Abort in TeXShop. When a compile was started just for this press (the
+# "papers" kind of repository), stop it on GitHub as well, so that it does
+# not run on for nothing. A build started by a push (the sandbox) is left
+# alone: it is also what updates the website.
+runid=""; repo=""; mode=""; waiting=no; asked=no; before=""
+on_abort() {
+  trap - TERM INT HUP QUIT PIPE
+  note "abort detected: $1 (waiting=$waiting mode=$mode run=$runid)"
+  msg="ABORTED."
+  # Aborted in the few seconds between asking GitHub for a compile and
+  # learning which run that is: find the run now, so it can be cancelled.
+  if [ "$asked" = yes ] && [ -z "$runid" ]; then
+    for _ in 1 2 3 4 5 6 7 8; do
+      runid=$(gh run list -R "$repo" --workflow build-pdf.yml -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null)
+      [ -n "$runid" ] && [ "$runid" != "$before" ] && break
+      runid=""; sleep 2
+    done
+    [ -n "$runid" ] && waiting=yes
+  fi
+  if [ "$waiting" = yes ] && [ "$mode" = request ] && [ -n "$runid" ]; then
+    if gh run cancel "$runid" -R "$repo" >/dev/null 2>&1; then
+      msg="ABORTED. The compile on GitHub was cancelled. Your edit is still pushed."
+    else
+      msg="ABORTED. Could not cancel the compile on GitHub; it will finish by itself."
+    fi
+  elif [ "$waiting" = yes ]; then
+    msg="ABORTED. Your edit is pushed and the build on GitHub continues by itself."
+  fi
+  note "$msg"
+  printf '\n%s\n' "$msg" 2>/dev/null
+  exit 130
+}
+trap 'on_abort "signal TERM"' TERM
+trap 'on_abort "signal INT"' INT
+trap 'on_abort "signal HUP"' HUP
+trap 'on_abort "signal QUIT"' QUIT
+trap 'on_abort "signal PIPE"' PIPE
+# One of these is shown once while GitHub works. Set FUN=no for none (that
+# also switches off the quote in step 0/5).
+FUN=yes
+waiting_lines=(
+  "If GitHub is unpacking five gigabytes of TeX Live, it packs heavier than a tour wardrobe."
+  "If LuaLaTeX is running, it is in its tagging era."
+  "If there are headings, each one is finding out its level. All too well."
+  "If there are theorems, their heads are getting dressed as proper headings."
+  "If there is a tabularray table, may there be no bad blood between it and the tagging code."
+  "If luck helps, counting to thirteen."
+  "If a screen reader is listening, it is warming up its voice."
+  "If there are formulas, they are rehearsing how to be read aloud."
+  "If there are overfull hboxes, they will be shaken off."
+  "If a blank space is detected, it will say so itself."
+  "If I've got a long list of ex-lovers, the list will be tagged."
+  "I can make all the (tagged) tables turn."
+  "If this PDF is 2.0, the old one was only a first draft of itself."
+  "If all goes well: fearless, tagged, and structurally sound."
+)
+# Sleep in a way that lets Abort take effect at once, not after the pause.
+nap() { sleep "$1" & wait $!; }
+
+[ -n "$1" ] || fail "No file given. Run this from TeXShop's Typeset button."
+command -v gh >/dev/null  || fail "The GitHub command line tool (gh) is not installed."
+command -v git >/dev/null || fail "git is not installed."
+
+# ---- where are we ---------------------------------------------------------
+filedir=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) || fail "Cannot find the folder of $1"
+file="$filedir/$(basename "$1")"
+[ -f "$file" ] || fail "No such file: $file"
+case "$file" in *.tex) ;; *) fail "Not a .tex file: $file" ;; esac
+
+# ---- Macros > Ask Copilot about failed compile ------------------------------
+# That menu item leaves a note (bin/github-pdf-copilot --request) and presses
+# Typeset. If the note is fresh and names this file, this press is a question
+# for Copilot, not a compile: nothing is committed or pushed. The answer is
+# printed here in the console.
+askflag="$HOME/Library/TeXShop/.ask-copilot"
+if [ -f "$askflag" ]; then
+  asked_at=$(sed -n 1p "$askflag"); asked_file=$(sed -n 2p "$askflag")
+  rm -f "$askflag"
+  case "$asked_at" in ''|*[!0-9]*) asked_at=0 ;; esac
+  if [ "$asked_file" = "$file" ] && [ $(( $(date +%s) - asked_at )) -lt 20 ]; then
+    note "question for Copilot, not a compile"
+    "$HOME/Library/TeXShop/bin/github-pdf-copilot" "$file" & wait $!
+    exit 0
+  fi
+fi
+
+cd "$filedir" || fail "Cannot open $filedir"
+root=$(git rev-parse --show-toplevel 2>/dev/null) \
+  || fail "This file is not inside a folder cloned from GitHub: $filedir"
+root=$(cd "$root" && pwd -P)
+rel="${file#"$root"/}"
+cd "$root" || fail "Cannot open $root"
+
+repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null) \
+  || fail "Cannot reach the GitHub repository for $root. Is 'gh auth login' done?"
+branch=$(git rev-parse --abbrev-ref HEAD)
+[ "$branch" != "HEAD" ] || fail "The folder is not on a branch (detached HEAD)."
+
+# ---- 0. a line to start with ----------------------------------------------
+# One random line from the file below, one quote per line. Lines that are
+# empty or start with # are skipped. Edit that file to change the quotes.
+quotes="$HOME/Library/TeXShop/GitHub-PDF-quotes.txt"
+if [ "$FUN" = yes ] && [ -f "$quotes" ]; then
+  quote=$(grep -v '^[[:space:]]*#' "$quotes" | grep -v '^[[:space:]]*$' | awk 'BEGIN{srand()} {l[NR]=$0} END{if(NR) print l[int(rand()*NR)+1]}')
+  if [ -n "$quote" ]; then
+    say "0/5  $quote"
+    say ""
+  fi
+fi
+
+say "Document:   $rel"
+say "Repository: $repo  (branch $branch)"
+say ""
+
+# ---- 1. commit and push ---------------------------------------------------
+# Only this document's own folder: the .tex file and whatever sits beside it
+# (a new picture, a .bib file). Changes elsewhere in the repository are left
+# alone, so that half-finished work on another document is not pushed along.
+git add -- "$(dirname "$rel")"
+others=$(git status --porcelain | grep -v '^[MADRC] ' | cut -c4- | head -10)
+if [ -n "$others" ]; then
+  say "     Note: changed files outside this document's folder are NOT pushed:"
+  printf '%s\n' "$others" | sed 's/^/       /'
+fi
+if git diff --cached --quiet; then
+  committed=no
+  say "1/5  Nothing new to commit."
+else
+  git commit -q -m "Edit $rel (from TeXShop)" || fail "git commit failed."
+  committed=yes
+  say "1/5  Committed your changes."
+fi
+
+# What GitHub had the last time this folder talked to it. Anything newer
+# than that after the pull is someone else's work.
+known=$(git rev-parse -q --verify "origin/$branch" 2>/dev/null)
+# --autostash: changes in other folders, which are deliberately not being
+# committed, are set aside for the pull and put back afterwards.
+if ! git pull -q --rebase --autostash origin "$branch" 2>/tmp/github-pdf-pull.$$; then
+  git rebase --abort 2>/dev/null
+  cat /tmp/github-pdf-pull.$$; rm -f /tmp/github-pdf-pull.$$
+  fail "GitHub has changes that clash with yours. Nothing was pushed. Sort it out with git (or GitHub Desktop) in $root, then press Typeset again."
+fi
+rm -f /tmp/github-pdf-pull.$$
+# Is there anything to send? If so, the push may start a build by itself.
+ahead=$(git rev-list --count "origin/$branch..HEAD" 2>/dev/null || echo 0)
+if [ "$ahead" -gt 0 ] 2>/dev/null; then pushed=yes; else pushed=no; fi
+git push -q origin "$branch" || fail "git push failed."
+sha=$(git rev-parse HEAD)
+say "     Pushed to GitHub."
+
+# Did the pull bring in changes made by someone else? The commits in which
+# GitHub itself adds a freshly compiled PDF ("github-actions[bot]") are not
+# news, so they are left out.
+arrived=$(git rev-parse -q --verify FETCH_HEAD 2>/dev/null)
+theirs=""
+if [ -n "$known" ] && [ -n "$arrived" ] && [ "$known" != "$arrived" ] \
+   && git merge-base --is-ancestor "$known" "$arrived" 2>/dev/null; then
+  theirs=$(git log --format='%H %an' "$known..$arrived" | grep -v ' github-actions\[bot\]$' | cut -d' ' -f1)
+fi
+if [ -n "$theirs" ]; then
+  theirfiles=$(for c in $theirs; do git diff-tree --no-commit-id --name-only -r "$c"; done | sort -u)
+  say ""
+  say "     NEW FROM GITHUB since your last press:"
+  for c in $theirs; do git log -1 --format='       %an, %ar: %s' "$c"; done | head -10
+  say "     Files that changed:"
+  printf '%s\n' "$theirfiles" | head -15 | sed 's/^/       /'
+  if printf '%s\n' "$theirfiles" | grep -qxF "$rel"; then
+    say ""
+    say "     >>> THIS DOCUMENT was changed by someone else. Their changes and"
+    say "     >>> yours were combined, and the file on your disk now has both."
+    say "     >>> Before you type anything more: close this document in TeXShop"
+    say "     >>> and open it again, so that you are looking at the combined"
+    say "     >>> version. If you keep typing in the old window and save, you"
+    say "     >>> will undo their changes."
+  fi
+  say ""
+fi
+
+# ---- 2. start, or find, the build -----------------------------------------
+# A repository with build-on-commit.yml compiles by itself on every push and
+# puts the PDF in the document's folder on GitHub. When this press pushed
+# something, wait for that build instead of asking for a second one.
+if [ -f .github/workflows/build-on-commit.yml ] && [ "$pushed" = yes ]; then
+  say "2/5  Looking for the build that the push started."
+  for _ in $(seq 1 15); do
+    runid=$(gh run list -R "$repo" --workflow build-on-commit.yml --commit "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null)
+    [ -n "$runid" ] && break
+    nap 3
+  done
+  if [ -n "$runid" ]; then
+    mode=commit
+  else
+    say "     The push did not start one. Asking for a compile instead."
+  fi
+fi
+if [ -n "$runid" ]; then
+  :
+elif [ -f .github/workflows/build-pdf.yml ]; then
+  mode=request
+  # Remember the newest run so far, to recognise the one we are about to start.
+  before=$(gh run list -R "$repo" --workflow build-pdf.yml -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null)
+  gh workflow run build-pdf.yml -R "$repo" --ref "$branch" -f file="$rel" >/dev/null \
+    || fail "Could not start the compile on GitHub."
+  asked=yes
+  say "2/5  Asked GitHub to compile $rel."
+  for _ in $(seq 1 30); do
+    nap 3
+    runid=$(gh run list -R "$repo" --workflow build-pdf.yml -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null)
+    [ -n "$runid" ] && [ "$runid" != "$before" ] && break
+    runid=""
+  done
+else
+  mode=push
+  if [ "$committed" = yes ]; then
+    say "2/5  Looking for the build that the push started."
+    tries=30
+  else
+    say "2/5  Nothing changed, so no new build. Looking for the last one."
+    tries=2
+  fi
+  for _ in $(seq 1 "$tries"); do
+    runid=$(gh run list -R "$repo" --commit "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null)
+    [ -n "$runid" ] && break
+    nap 3
+  done
+  # Nothing was built for exactly this version (for example the last commit
+  # only changed a README): take the newest build of this branch.
+  if [ -z "$runid" ] && [ "$committed" = no ]; then
+    runid=$(gh run list -R "$repo" --branch "$branch" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null)
+  fi
+fi
+[ -n "$runid" ] || fail "GitHub did not start a build. Look at https://github.com/$repo/actions"
+waiting=yes
+say "     Build: https://github.com/$repo/actions/runs/$runid"
+
+# ---- 3. wait --------------------------------------------------------------
+say "3/5  Waiting for GitHub. This usually takes two to four minutes."
+waiting=yes
+start=$(date +%s)
+conclusion=""
+# One line for company, once. After that, plain progress only.
+if [ "$FUN" = yes ]; then
+  say "     ${waiting_lines[$(( RANDOM % ${#waiting_lines[@]} ))]}"
+fi
+while :; do
+  line=$(gh run view "$runid" -R "$repo" --json status,conclusion -q '.status + " " + (.conclusion // "")' 2>/dev/null)
+  status=${line%% *}; conclusion=${line#* }
+  elapsed=$(( $(date +%s) - start ))
+  if [ "$status" = "completed" ]; then break; fi
+  # One plain line every 10 seconds, so that it is clear nothing has crashed.
+  say "     ... still compiling ($(( elapsed / 60 ))m $(( elapsed % 60 ))s)"
+  [ "$elapsed" -lt 1800 ] || fail "Still not finished after 30 minutes. See https://github.com/$repo/actions/runs/$runid"
+  nap 10
+done
+waiting=no
+say "     Finished: $conclusion"
+note "run $runid finished: $conclusion"
+
+# ---- 4. download ----------------------------------------------------------
+tmp=$(mktemp -d /tmp/github-pdf.XXXXXX)
+if [ "$mode" = request ] || [ "$mode" = commit ]; then
+  gh run download "$runid" -R "$repo" -n pdf -D "$tmp" 2>/dev/null
+  found="$tmp/${rel%.tex}.pdf"
+  log="$tmp/${rel%.tex}.log"
+else
+  gh run download "$runid" -R "$repo" -n website -D "$tmp" 2>/dev/null
+  # src/first-steps/main.tex is published as first-steps/main.pdf
+  page="${rel#src/}"
+  found="$tmp/${page%.tex}.pdf"
+  log=""
+fi
+
+if [ "$conclusion" != "success" ]; then
+  say ""
+  [ "$FUN" = yes ] && say "LaTeX hit some errors and could not shake them off:"
+  say "The build did not succeed. The messages from GitHub:"
+  say "------------------------------------------------------------"
+  if [ -n "$log" ] && [ -f "$log" ]; then
+    grep -A3 -E '^!|:[0-9]+: ' "$log" | head -60
+  else
+    gh run view "$runid" -R "$repo" --log-failed 2>/dev/null | cut -f3- | sed 's/^[0-9T:.-]*Z //' | grep -A4 -E '^!|rror' | head -60
+  fi
+  say "------------------------------------------------------------"
+fi
+
+if [ ! -f "$found" ]; then
+  rm -rf "$tmp"
+  if [ "$mode" = push ]; then
+    fail "The build has no PDF for $rel. (In the sandbox, a page that LuaLaTeX cannot compile gets no PDF; the build log says why.) See https://github.com/$repo/actions/runs/$runid"
+  fi
+  fail "No PDF was produced. See https://github.com/$repo/actions/runs/$runid"
+fi
+
+# Each download gets the time in its name, and older downloads of the same
+# document are removed. Acrobat keeps showing the old version of a file it
+# already has open, even after the file is replaced; a new name always opens
+# the new version.
+destdir="$HOME/Downloads/GitHub-PDF/$(basename "$repo")/$(dirname "$rel")"
+stem=$(basename "${rel%.tex}")
+mkdir -p "$destdir"
+dest="$destdir/${stem}_$(date +%Y-%m-%d_%H.%M.%S).pdf"
+say "4/5  Downloaded the PDF."
+
+# ---- 5. open in Acrobat ---------------------------------------------------
+# Try to close the older versions in Acrobat too, so that tabs do not pile
+# up. This needs macOS permission for TeXShop to control Acrobat (asked the
+# first time). Without it, the old tabs simply stay until you close them.
+for old in "$destdir/${stem}_"????-??-??_??.??.??.pdf; do
+  [ -f "$old" ] || continue
+  oldname=$(basename "$old")
+  osascript >/dev/null 2>&1 <<EOF
+tell application "System Events" to set acrobatRunning to (exists process "AdobeAcrobat") or (exists process "Acrobat")
+if acrobatRunning then
+  tell application "Adobe Acrobat"
+    try
+      close (every document whose name is "$oldname") saving no
+    end try
+  end tell
+end if
+EOF
+  rm -f "$old"
+done
+cp "$found" "$dest" || fail "Could not save the PDF to $dest"
+rm -rf "$tmp"
+open -a "Adobe Acrobat" "$dest" || open "$dest"
+say "5/5  Opened in Acrobat: $dest"
+if [ "$FUN" = yes ] && [ "$conclusion" = "success" ]; then
+  say ""
+  say "     Delivered. If it is tagged, long live accessible math."
+fi
+
+[ "$conclusion" = "success" ] || exit 1
+exit 0
+}
+main "$@"

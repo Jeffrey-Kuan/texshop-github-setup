@@ -1,0 +1,19 @@
+#!/bin/bash
+# github-pdf-cancel
+#
+# Stops a compile started by the GitHub-PDF engine: the waiting script on
+# this Mac, and with it the compile on GitHub. TeXShop's Abort button does
+# not reach the engine, so this is the way to abort.
+#
+# Run from TeXShop: Macros > Cancel GitHub compile.
+# It asks the engine to stop; the engine itself cancels the run on GitHub
+# and writes ABORTED in the console.
+
+pids=$(pgrep -f "Engines/GitHub-PDF.engine")
+if [ -z "$pids" ]; then
+  echo "Nothing is compiling."
+  exit 0
+fi
+# shellcheck disable=SC2086
+kill -TERM $pids 2>/dev/null
+echo "Cancelling the compile."

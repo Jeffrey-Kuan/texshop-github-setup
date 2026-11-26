@@ -1,0 +1,14 @@
+<dict>
+	<key>content</key>
+	<string>--Applescript direct
+
+-- Stops a compile started with the GitHub-PDF engine, here and on GitHub.
+-- TeXShop's Abort button does not reach that engine.
+set theResult to do shell script "$HOME/Library/TeXShop/bin/github-pdf-cancel"
+display notification theResult with title "GitHub-PDF"
+</string>
+	<key>key</key>
+	<string></string>
+	<key>name</key>
+	<string>Cancel GitHub compile</string>
+</dict>

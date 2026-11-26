@@ -1,0 +1,76 @@
+% !TEX TS-program = GitHub-PDF
+% Template for a paper as a tagged, accessible PDF.
+% The line above makes TeXShop's Typeset button compile this file on GitHub.
+% The \DocumentMetadata line switches tagging on. It must come before \documentclass.
+  \DocumentMetadata{lang=en, pdfversion=2.0, pdfstandard=UA-2, testphase=latest, tagging-setup={math/setup=mathml-SE}, xmp/wtpdf={reuse=false, accessibility=false}}
+
+% In the folder "styles" of this repository: heading levels, math commands
+% that say what the notation means (\xmabs, \xmunits, ...), blanks, tables.
+\RequirePackage{TailorSwiftBot_Nov_2026}
+
+\documentclass{ximera}
+  \hypersetup{pdfcreator={Tailor Swift Bot}, pdfproducer={Tailor Swift Bot}}
+   \pdfvariable suppressoptionalinfo=1
+\usepackage{amsmath,amsthm}
+\usepackage{tikz}
+% Arrow tips such as Triangle, for pictures.
+\usetikzlibrary{arrows.meta}
+\usepackage{fullpage}
+
+\title{Title of the paper}
+\author{Your Name}
+
+\begin{document}
+
+\begin{abstract}
+One paragraph saying what the paper does.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+Text of the introduction, with a citation \cite{Key}.
+
+\subsection*{Acknowledgements}
+
+\subsection*{AI Transparency Statement}
+
+\section{Background and Definitions}
+
+A formula in the text, $a^2+b^2=c^2$, and a displayed one:
+\begin{equation*}
+\sum_{k=1}^{n} k = \frac{n(n+1)}{2}.
+\end{equation*}
+
+\begin{lemma}
+Statement of a lemma.
+\end{lemma}
+
+\section{Results and Proofs}
+
+\begin{theorem}
+Statement of the theorem.
+\end{theorem}
+\begin{proof}
+The proof.
+\end{proof}
+
+%% A picture goes in the "image" environment, with a description in words
+%% (\xmalt) for readers who use a screen reader. The description must say
+%% everything the picture says. Remove the %% signs to use it.
+%%
+%% \begin{image}
+%% \begin{tikzpicture}
+%%   \draw[-{Triangle[open]}] (0,0) -- (2,0);
+%% \end{tikzpicture}
+%% \xmalt{An arrow pointing to the right.}
+%% \end{image}
+
+\begin{thebibliography}{99}
+
+\bibitem{Key} A. Author, Title, Journal, Volume (Year), pages.
+
+\end{thebibliography}
+
+\end{document}

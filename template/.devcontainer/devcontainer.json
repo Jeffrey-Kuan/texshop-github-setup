@@ -1,0 +1,44 @@
+// The editing environment for GitHub Codespaces (Code > Codespaces > Create
+// codespace): VS Code in the browser with full TeX Live and the LaTeX
+// Workshop extension. Saving a .tex file compiles it and shows the PDF
+// beside the source. Nothing is compiled or published on GitHub itself.
+{
+  "name": "Paper",
+  "image": "texlive/texlive:latest",
+  // Style files shared by all documents live in the folder "styles".
+  "remoteEnv": { "TEXINPUTS": "${containerWorkspaceFolder}/styles//:" },
+  "features": {
+    "ghcr.io/devcontainers/features/git:1": {}
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["James-Yu.latex-workshop"],
+      "settings": {
+        // One way to compile: latexmk with the latexmkrc at the top of the
+        // repository, whichever folder the document is in.
+        "latex-workshop.latex.tools": [
+          {
+            "name": "latexmk",
+            "command": "latexmk",
+            "args": [
+              "-r", "%WORKSPACE_FOLDER%/latexmkrc",
+              "-synctex=1", "-interaction=nonstopmode", "-file-line-error",
+              "-outdir=%OUTDIR%", "%DOC%"
+            ]
+          }
+        ],
+        "latex-workshop.latex.recipes": [
+          { "name": "latexmk", "tools": ["latexmk"] }
+        ],
+        "latex-workshop.latex.autoBuild.run": "onSave",
+        "latex-workshop.view.pdf.viewer": "tab",
+        "latex-workshop.latex.autoClean.run": "never",
+        "files.exclude": {
+          "**/*.aux": true, "**/*.fls": true, "**/*.fdb_latexmk": true,
+          "**/*.out": true, "**/*.synctex.gz": true, "**/*.toc": true,
+          "**/*.log": true
+        }
+      }
+    }
+  }
+}

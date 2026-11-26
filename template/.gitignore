@@ -1,0 +1,20 @@
+# LaTeX temporary files. Compiled PDFs are not ignored: commit one when you
+# want collaborators to have it, leave it uncommitted otherwise.
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.out
+*.toc
+*.lof
+*.lot
+*.nav
+*.snm
+*.vrb
+*.bbl
+*.blg
+*.bcf
+*.run.xml
+*.synctex.gz
+*.xdv
+.DS_Store
