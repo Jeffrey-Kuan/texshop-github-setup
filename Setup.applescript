@@ -29,7 +29,7 @@ end stopSetup
 
 on run
 	-- 1. What this is.
-	display dialog "This sets up TeXShop so that the Typeset button builds your Ximera pages on GitHub and shows you the tagged PDF. You do not need TeX installed on this Mac." & return & return & "It will:" & return & "  1. add a typesetting engine and two Macros menu items to TeXShop," & return & "  2. sign this Mac in to GitHub (or help you make an account)," & return & "  3. make your own copy of the Ximera sandbox on GitHub, and open its first page in TeXShop." & return & return & "Nothing else on this Mac is changed, and your GitHub password is typed only on GitHub's own page." with title appTitle buttons {"Quit", "Continue"} default button "Continue" cancel button "Quit"
+	display dialog "This sets up TeXShop so that the Typeset button builds your Ximera pages on GitHub and shows you the tagged PDF. You do not need TeX installed on this Mac." & return & return & "It will:" & return & "  1. add a typesetting engine and two Macros menu items to TeXShop," & return & "  2. sign this Mac in to GitHub (or help you make an account)," & return & "  3. make your own copy of the Ximera sandbox on GitHub, and open its first page in TeXShop," & return & "  4. optionally set up GitHub Copilot, which can explain LaTeX errors." & return & return & "Nothing else on this Mac is changed, and your GitHub password is typed only on GitHub's own page." with title appTitle buttons {"Quit", "Continue"} default button "Continue" cancel button "Quit"
 
 	-- 2. TeXShop.
 	set r to sh("check-texshop")
@@ -99,6 +99,15 @@ on run
 		set siteLine to return & return & "Your website will be at https://" & login & ".github.io/" & paper & "/ a few minutes after each Typeset."
 	else
 		set siteLine to ""
+	end if
+
+	-- 6b. Copilot, for the menu item that explains a failed compile. Optional.
+	if item 1 of sh("copilot-status") is not 0 then
+		set answer to button returned of (display dialog "Optional: GitHub Copilot." & return & return & "The menu item \"Ask Copilot about failed compile\" sends LaTeX's error messages and your .tex file to GitHub Copilot, an AI assistant, and shows its explanation. A free GitHub account includes a limited monthly allowance; nothing is charged." & return & return & "Set it up now? You can also do it later by running this setup again." with title appTitle buttons {"Not now", "Set up Copilot"} default button 2)
+		if answer is "Set up Copilot" then
+			sh("copilot")
+			display dialog "A Terminal window has opened with the steps: let it install, type /login and follow GitHub's page, then type /exit." & return & return & "When you are done there, press Continue." with title appTitle buttons {"Continue"} default button 1
+		end if
 	end if
 
 	-- 7. News about updates: only if the person wants it.

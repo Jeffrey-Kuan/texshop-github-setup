@@ -17,6 +17,8 @@
 #                          (GitHub Pages); "private" switches publishing
 #                          off, since a free account cannot publish from
 #                          a private repository.
+#   copilot-status         is GitHub's Copilot command line tool installed?
+#   copilot                open Terminal to install it and sign in
 #   open FILE              open a file in TeXShop
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -190,12 +192,44 @@ create)
   echo "$dest/$FIRST_FILE"
   ;;
 
+copilot-status)
+  if [ -x "$HOME/.local/share/gh/copilot/copilot" ] || command -v copilot >/dev/null; then echo "installed"; exit 0; fi
+  echo "missing"; exit 1
+  ;;
+
+copilot)
+  # "gh copilot" downloads GitHub's Copilot tool on its first run (it asks
+  # first) and starts it; /login inside it signs in.
+  cmd=$(mktemp /tmp/github-copilot-setup.XXXXXX) || exit 1
+  mv "$cmd" "$cmd.command"; cmd="$cmd.command"
+  cat > "$cmd" <<EOT
+#!/bin/bash
+export PATH="$PATH"
+clear
+echo "Setting up GitHub Copilot for the menu item"
+echo "\"Ask Copilot about failed compile\"."
+echo
+echo "  1. If it asks whether to install the Copilot CLI, answer yes."
+echo "  2. If it asks whether you trust this folder, answer yes."
+echo "  3. When Copilot has started, type  /login  and follow what it says."
+echo "     (If it says you are already signed in, skip this.)"
+echo "  4. Type  /exit  to leave, then close this window."
+echo
+rm -f "$cmd"
+mkdir -p "\$HOME/Library/TeXShop/copilot-setup" && cd "\$HOME/Library/TeXShop/copilot-setup"
+gh copilot
+EOT
+  chmod 700 "$cmd"
+  open -a Terminal "$cmd"
+  echo "opened"
+  ;;
+
 open)
   app=$(texshop_app) || { echo "TeXShop was not found."; exit 1; }
   open -a "$app" "$2"
   ;;
 
 *)
-  echo "usage: setup.sh check-texshop | check-git | install | auth-status | login | create NAME private|public | open FILE"; exit 64
+  echo "usage: setup.sh check-texshop | check-git | install | auth-status | login | create NAME private|public | copilot-status | copilot | open FILE"; exit 64
   ;;
 esac

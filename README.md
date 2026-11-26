@@ -20,10 +20,12 @@ the page's tagged PDF, with no TeX installed on the Mac.
    `~/Documents/GitHub/NAME`. They choose public with a website (GitHub
    Pages is switched on) or private without one (the repository variable
    `PUBLISH` is set to `false`).
-6. Asks whether they want news about updates. Only on "yes" does it open the
+6. Offers to set up GitHub Copilot for the "Ask Copilot" menu item
+   (optional; opens Terminal with `gh copilot`).
+7. Asks whether they want news about updates. Only on "yes" does it open the
    sign-up page, where they type their address themselves. The app never
    reads or sends an email address.
-7. Opens `src/first-steps/main.tex` in TeXShop, with a first line that
+8. Opens `src/first-steps/main.tex` in TeXShop, with a first line that
    selects the GitHub-PDF engine.
 
 ## Files
@@ -42,9 +44,11 @@ the page's tagged PDF, with no TeX installed on the Mac.
    already marked as a template.
 2. **Sign-up page.** Make a form that collects an email address and put its
    address in `SIGNUP_URL` in `config.sh`.
-3. **GitHub's command line tool.** Download the macOS universal build of
-   `gh` from https://github.com/cli/cli/releases, and put its `bin/gh` at
-   `vendor/gh` and its `LICENSE` at `vendor/LICENSE`.
+3. **GitHub's command line tool.** `vendor/gh` (not kept in git) is the
+   universal binary taken out of `gh_VERSION_macOS_universal.pkg` from
+   https://github.com/cli/cli/releases (`pkgutil --expand-full`), checked
+   against the release's checksums file; `vendor/LICENSE` is its licence.
+   Currently 2.106.0.
 4. **Signing.** With an Apple Developer account:
    - create a "Developer ID Application" certificate and install it in the
      keychain of this Mac;
@@ -69,8 +73,7 @@ To test the install step alone without touching the real TeXShop folder:
 
 ## Limits
 
-- "Ask Copilot" needs the Copilot command line tool, which each person
-  installs by running `gh copilot` once; it uses their own allowance.
+- "Ask Copilot" uses each person's own Copilot allowance.
 - Nothing stops a person from editing the installed scripts or the
   workflows in their own repository.
 - There is no automatic update: send out a new disk image. Running the
