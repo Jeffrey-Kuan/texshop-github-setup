@@ -1,8 +1,8 @@
 # TeXShop GitHub Setup
 
 A small Mac app that sets up someone else's TeXShop the way mine is: the
-Typeset button compiles the paper on GitHub and opens the PDF, with no TeX
-installed on the Mac.
+Typeset button builds their copy of the Ximera sandbox on GitHub and opens
+the page's tagged PDF, with no TeX installed on the Mac.
 
 ## What the app does, in order
 
@@ -15,12 +15,16 @@ installed on the Mac.
    Anything it replaces is kept as a dated copy.
 4. Signs the Mac in to GitHub with GitHub's own browser sign-in, or first
    opens GitHub's sign-up page.
-5. Makes a private repository for the person from the template repository
-   and downloads it to `~/Documents/GitHub/NAME`.
+5. Makes the person's own repository from the template
+   (`Jeffrey-Kuan/ximera-sandbox`) and downloads it to
+   `~/Documents/GitHub/NAME`. They choose public with a website (GitHub
+   Pages is switched on) or private without one (the repository variable
+   `PUBLISH` is set to `false`).
 6. Asks whether they want news about updates. Only on "yes" does it open the
    sign-up page, where they type their address themselves. The app never
    reads or sends an email address.
-7. Opens `main.tex` in TeXShop.
+7. Opens `src/first-steps/main.tex` in TeXShop, with a first line that
+   selects the GitHub-PDF engine.
 
 ## Files
 
@@ -30,15 +34,12 @@ installed on the Mac.
 | `Setup.applescript` | The app's windows. |
 | `setup.sh` | The work behind each window. |
 | `payload/` | What gets installed into TeXShop. These are the copies that are sent out; my own are in `~/Library/TeXShop`. When I change mine, copy them here again (keeping the `PATH` line, which also looks in `bin/github-cli`). |
-| `template/` | The contents of the public template repository. |
 | `build.sh` | Builds the app; with `--sign`, signs it and makes the disk image. |
 
 ## Before it can be sent out
 
-1. **Template repository.** Put the contents of `template/` in a public
-   repository named as in `config.sh` and mark it as a template (Settings >
-   Template repository). It must be public: GitHub does not let other
-   accounts copy a private template.
+1. **Template repository.** Nothing to do: `ximera-sandbox` is public and
+   already marked as a template.
 2. **Sign-up page.** Make a form that collects an email address and put its
    address in `SIGNUP_URL` in `config.sh`.
 3. **GitHub's command line tool.** Download the macOS universal build of

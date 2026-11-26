@@ -10,9 +10,13 @@
 #   install                copy the engine, helper scripts and menu items
 #   auth-status            is this Mac signed in to GitHub?
 #   login                  open Terminal for GitHub's own sign-in
-#   create NAME            make the person's private repository from the
-#                          template and download it; prints the path of
-#                          main.tex
+#   create NAME private|public
+#                          make the person's repository from the template
+#                          and download it; prints the path of the file
+#                          to open. "public" also publishes the website
+#                          (GitHub Pages); "private" switches publishing
+#                          off, since a free account cannot publish from
+#                          a private repository.
 #   open FILE              open a file in TeXShop
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -136,7 +140,8 @@ EOT
   ;;
 
 create)
-  name="$2"
+  name="$2"; vis="$3"
+  case "$vis" in private|public) ;; *) echo "usage: setup.sh create NAME private|public"; exit 64 ;; esac
   case "$name" in ''|*[!A-Za-z0-9._-]*|.*|-*) echo "A name can have letters, digits, hyphens, dots and underscores only."; exit 1 ;; esac
   login=$(gh api user -q .login 2>/dev/null) || { echo "This Mac is not signed in to GitHub."; exit 1; }
   parent="$HOME/Documents/GitHub"
@@ -146,14 +151,21 @@ create)
     echo "You already have a repository called $name on GitHub. Choose another name."; exit 1
   fi
   mkdir -p "$parent" && cd "$parent" || { echo "Cannot make the folder $parent."; exit 1; }
-  err=$(gh repo create "$login/$name" --private --template "$TEMPLATE_REPO" 2>&1 >/dev/null) \
+  err=$(gh repo create "$login/$name" "--$vis" --template "$TEMPLATE_REPO" 2>&1 >/dev/null) \
     || { echo "GitHub could not make the repository: $(printf '%s' "$err" | head -1)"; exit 1; }
+  # The website. Public: switch GitHub Pages on, fed by the build. Private:
+  # tell the build not to publish (it still makes the PDFs).
+  if [ "$vis" = public ]; then
+    gh api -X POST "repos/$login/$name/pages" -f build_type=workflow >/dev/null 2>&1
+  else
+    gh variable set PUBLISH --body false -R "$login/$name" >/dev/null 2>&1
+  fi
   # GitHub fills the new repository from the template a moment later.
   ok=no
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     sleep 3
     rm -rf "$dest"
-    if gh repo clone "$login/$name" "$dest" >/dev/null 2>&1 && [ -f "$dest/main.tex" ]; then ok=yes; break; fi
+    if gh repo clone "$login/$name" "$dest" >/dev/null 2>&1 && [ -f "$dest/$FIRST_FILE" ]; then ok=yes; break; fi
   done
   [ "$ok" = yes ] || { echo "The repository was made (https://github.com/$login/$name) but could not be downloaded. Try the setup again in a minute with another name, or ask for help."; exit 1; }
   cd "$dest" || exit 1
@@ -166,13 +178,16 @@ create)
     git config user.email "${id}+${login}@users.noreply.github.com"
   fi
   [ -n "$(git config user.name)" ] || git config user.name "$(gh api user -q '.name // .login' 2>/dev/null)"
-  # The guide for co-authors names this repository.
-  if grep -q 'OWNER/REPO' COLLABORATING.md 2>/dev/null; then
-    sed -i '' "s|OWNER/REPO|$login/$name|g" COLLABORATING.md
-    git add COLLABORATING.md && git commit -q -m "Name this repository in the guide for co-authors" \
+  # Make TeXShop's Typeset button use the GitHub-PDF engine for the first
+  # file. Pushing this also starts a build that has the settings above (the
+  # build GitHub started when it made the repository came before them, and
+  # is replaced by this one).
+  if ! head -20 "$FIRST_FILE" | grep -q 'TS-program'; then
+    { echo '% !TEX TS-program = GitHub-PDF'; cat "$FIRST_FILE"; } > "$FIRST_FILE.new" && mv "$FIRST_FILE.new" "$FIRST_FILE"
+    git add -- "$FIRST_FILE" && git commit -q -m "Typeset $FIRST_FILE with the GitHub-PDF engine" \
       && git push -q origin HEAD >/dev/null 2>&1
   fi
-  echo "$dest/main.tex"
+  echo "$dest/$FIRST_FILE"
   ;;
 
 open)
@@ -181,6 +196,6 @@ open)
   ;;
 
 *)
-  echo "usage: setup.sh check-texshop | check-git | install | auth-status | login | create NAME | open FILE"; exit 64
+  echo "usage: setup.sh check-texshop | check-git | install | auth-status | login | create NAME private|public | open FILE"; exit 64
   ;;
 esac
