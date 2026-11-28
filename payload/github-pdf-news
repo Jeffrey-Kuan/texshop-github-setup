@@ -45,27 +45,32 @@ echo "$today" > "$checked"
 
 json=$(curl -s -f -m 5 "$url") || { note "could not fetch $url"; exit 0; }
 
-# The messages, one per line: id TAB date TAB title TAB text TAB link.
+# The messages, one per line: id, date, title, text, link, separated by
+# the character 0x1F (a tab would not do: the shell merges empty fields).
 # Parsed with JavaScript, which every Mac has (osascript).
 list=$(osascript -l JavaScript -e 'function run(argv) {
   var d; try { d = JSON.parse(argv[0]); } catch (e) { return ""; }
   var m = (d && d.messages) || [];
-  var clean = function (s) { return String(s == null ? "" : s).replace(/[\t\r\n]+/g, " ").trim(); };
+  var clean = function (s) { return String(s == null ? "" : s).replace(/[\t\r\n\u001f]+/g, " ").trim(); };
   return m.filter(function (x) { return x && x.id && x.text; })
-          .map(function (x) { return [x.id, x.date, x.title, x.text, x.link].map(clean).join("\t"); })
+          .map(function (x) { return [x.id, x.date, x.title, x.text, x.link].map(clean).join("\u001f"); })
           .join("\n");
 }' "$json" 2>/dev/null)
-[ -n "$list" ] || { note "no messages"; exit 0; }
-
-# First run on this Mac: remember what is there, show nothing.
+# First run on this Mac: remember what is there, show nothing. This is
+# saved even when there are no messages yet, so that the first message
+# posted later counts as new.
 if [ ! -f "$seen" ]; then
-  printf '%s\n' "$list" | cut -f1 > "$seen"
+  if [ -z "$list" ]; then : > "$seen"; note "first check, no messages yet"; exit 0; fi
+  printf '%s\n' "$list" | cut -d $'\x1f' -f1 > "$seen"
   note "first check, $(printf '%s\n' "$list" | wc -l | tr -d ' ') old message(s) not shown"
   exit 0
 fi
 
+[ -n "$list" ] || { note "no messages"; exit 0; }
+
 shown=0
-while IFS=$'\t' read -r id date title text link; do
+while IFS=$'\x1f' read -r id date title text link; do
+  [ -n "$id" ] || continue
   grep -qxF "$id" "$seen" && continue
   echo "$id" >> "$seen"
   shown=$((shown + 1))
