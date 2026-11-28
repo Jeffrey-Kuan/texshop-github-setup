@@ -11,9 +11,17 @@ FIRST_FILE="src/first-steps/main.tex"
 # Leave empty to skip that question.
 SIGNUP_URL=""
 
+# Anonymous usage reports (see payload/github-pdf-report for what is sent).
+# REPORT_URL: the address the reports are sent to, for a Google Form the
+# form's address with "viewform" replaced by "formResponse".
+# REPORT_FIELD: the name of the form's one question, such as entry.123456789.
+# Leave REPORT_URL empty and nothing is sent.
+REPORT_URL=""
+REPORT_FIELD=""
+
 # Who the email address goes to (shown in the question).
 MAINTAINER="Jeffrey Kuan"
 
 APP_NAME="TeXShop GitHub Setup"
-APP_VERSION="0.1"
+APP_VERSION="0.2"
 BUNDLE_ID="io.github.jeffrey-kuan.texshop-github-setup"

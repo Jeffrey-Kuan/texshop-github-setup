@@ -1,3 +1,6 @@
 build/
 vendor/gh
 .DS_Store
+
+# Conversation exports and other notes left in this folder.
+/*.txt

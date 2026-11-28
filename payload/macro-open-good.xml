@@ -1,0 +1,26 @@
+<dict>
+	<key>content</key>
+	<string>--Applescript
+
+-- Opens, in a second window, this document as it was the last time GitHub
+-- compiled it without errors: a read-only copy in ~/Downloads/GitHub-PDF,
+-- to compare with and copy from. The document itself is not changed.
+set fileName to #FILEPATH#
+if fileName is equal to "" then
+	activate
+	display dialog "Please save the file first" buttons {"OK"} default button "OK"
+	return
+end if
+set answer to do shell script "$HOME/Library/TeXShop/bin/github-pdf-changes --copy " &amp; quoted form of fileName
+if answer starts with "/" then
+	tell application "TeXShop" to open (POSIX file answer)
+else
+	activate
+	display dialog answer buttons {"OK"} default button "OK"
+end if
+</string>
+	<key>key</key>
+	<string></string>
+	<key>name</key>
+	<string>Open last good version</string>
+</dict>

@@ -1,0 +1,115 @@
+#!/bin/bash
+# github-pdf-report
+#
+# Sends one anonymous usage report: a single line of facts about one press
+# of Typeset or one use of a menu item. The GitHub-PDF engine and the menu
+# items' scripts call it; it is not meant to be run by hand.
+#
+#   github-pdf-report action=compile kind=paper result=success total=154 ...
+#   github-pdf-report --classify LOGFILE     (prints the error type only)
+#
+# What is sent, in this order, separated by "|":
+#   format    of this line (1)
+#   app       version of the setup that installed this
+#   id        a random number made once at setup; it says that two reports
+#             came from the same Mac, not whose Mac
+#   macos     macOS version, and mac: arm64 (Apple silicon) or x86_64
+#   action    compile, changes or copilot
+#   kind      sandbox or paper (which kind of repository)
+#   result    success, latex-error, no-pdf, push-failed, clash, cancelled, ...
+#   total     seconds from pressing Typeset to the end
+#   github    seconds of that spent waiting for GitHub
+#   texlive   year of GitHub's TeX Live (from the log)
+#   error     type of the first error, from a fixed list (see classify below)
+#   errors    number of errors in the log
+#   pages     number of pages of the PDF
+#   tagged    yes if the document starts with \DocumentMetadata
+# Never sent: names of files, folders or repositories, the GitHub user name,
+# any text of the document, and LaTeX's messages themselves (they can quote
+# the document; only the type of error is taken from them).
+#
+# Settings: ~/Library/TeXShop/GitHub-PDF-reports.conf. To stop all reports,
+# change the line  send=yes  there to  send=no.
+# Each report sent is also written to the engine's diary,
+# ~/Library/TeXShop/GitHub-PDF.log, so it can be checked.
+
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+conf="$HOME/Library/TeXShop/GitHub-PDF-reports.conf"
+diary="$HOME/Library/TeXShop/GitHub-PDF.log"
+
+# ---- the type of the first error in a LaTeX log ---------------------------
+# Only types from this list are reported; anything else is "other". Names of
+# packages and classes are public, so they are kept; names that a document
+# defines itself (environments, commands, labels) are not.
+classify() {
+  first=$(grep -m1 -E '^! |^[^ ]*:[0-9]+: ' "$1" 2>/dev/null | sed -E 's/^[^ ]*:[0-9]+: //; s/^! //')
+  [ -n "$first" ] || { echo ""; return; }
+  case "$first" in
+    *"Undefined control sequence"*)            echo "undefined control sequence" ;;
+    *"Missing \$ inserted"*)                   echo "missing \$" ;;
+    *"Display math should end with \$\$"*)     echo "display math should end with \$\$" ;;
+    *"Extra }, or forgotten"*)                 echo "extra } or forgotten \$" ;;
+    *"Missing } inserted"*)                    echo "missing }" ;;
+    *"Missing { inserted"*)                    echo "missing {" ;;
+    *"Too many }'s"*)                          echo "too many }" ;;
+    *"Extra alignment tab"*)                   echo "extra alignment tab" ;;
+    *"Misplaced alignment tab"*)               echo "misplaced &" ;;
+    *"Double superscript"*)                    echo "double superscript" ;;
+    *"Double subscript"*)                      echo "double subscript" ;;
+    *"Runaway argument"*)                      echo "runaway argument" ;;
+    *"Paragraph ended before"*)                echo "paragraph ended before argument" ;;
+    *"Missing number"*)                        echo "missing number" ;;
+    *"Illegal unit of measure"*)               echo "illegal unit" ;;
+    *"Dimension too large"*)                   echo "dimension too large" ;;
+    *"Lonely \\item"*)                         echo "lonely \\item" ;;
+    *"There's no line here to end"*)           echo "no line here to end" ;;
+    *"Environment"*"undefined"*)               echo "undefined environment" ;;
+    *"ended by \\end"*)                        echo "\\begin and \\end do not match" ;;
+    *"File \`"*"' not found"*)
+      f=$(printf '%s' "$first" | sed -nE "s/.*File \`([A-Za-z0-9_.-]+)\\.(sty|cls)' not found.*/\\1.\\2/p")
+      if [ -n "$f" ]; then echo "missing package $f"; else echo "missing file"; fi ;;
+    *"Package "*" Error"*)
+      p=$(printf '%s' "$first" | sed -nE 's/.*Package ([A-Za-z0-9_-]+) Error.*/\1/p')
+      echo "package error ${p:-other}" ;;
+    *"Class "*" Error"*)
+      c=$(printf '%s' "$first" | sed -nE 's/.*Class ([A-Za-z0-9_-]+) Error.*/\1/p')
+      echo "class error ${c:-other}" ;;
+    *"LaTeX Error"*)                           echo "other LaTeX error" ;;
+    *"error:"*"(nodes)"*|*"(node)"*)           echo "LuaTeX internal (nodes)" ;;
+    *"error:"*|*"lua"*)                        echo "LuaTeX or Lua error" ;;
+    *"Emergency stop"*)                        echo "emergency stop" ;;
+    *"TeX capacity exceeded"*)                 echo "TeX capacity exceeded" ;;
+    *)                                         echo "other" ;;
+  esac
+}
+
+if [ "$1" = "--classify" ]; then classify "$2"; exit 0; fi
+
+# ---- send -----------------------------------------------------------------
+[ -f "$conf" ] || exit 0
+setting() { sed -n "s/^$1=//p" "$conf" | head -1; }
+[ "$(setting send)" = yes ] || exit 0
+url=$(setting url); field=$(setting field); id=$(setting id); app=$(setting version)
+[ -n "$url" ] && [ -n "$field" ] || exit 0
+case "$url" in https://*) ;; *) exit 0 ;; esac
+
+for arg in "$@"; do
+  case "$arg" in
+    action=*|kind=*|result=*|total=*|github=*|texlive=*|error=*|errors=*|pages=*|tagged=*)
+      key=${arg%%=*}; printf -v "r_$key" '%s' "${arg#*=}" ;;
+  esac
+done
+# One value: no "|", no line breaks, not long.
+clean() { printf '%s' "$1" | tr -d '|\r\n' | cut -c1-60; }
+line="1"
+for v in "$app" "$id" "$(sw_vers -productVersion 2>/dev/null)" "$(uname -m)" \
+         "$r_action" "$r_kind" "$r_result" "$r_total" "$r_github" "$r_texlive" \
+         "$r_error" "$r_errors" "$r_pages" "$r_tagged"; do
+  line="$line|$(clean "$v")"
+done
+printf '%s  report: %s\n' "$(date '+%m-%d %H:%M:%S')" "$line" >> "$diary" 2>/dev/null
+
+# In the background, cut loose from TeXShop's console, so that a slow or
+# absent network never holds up a compile. One try; a lost report is lost.
+( curl -s -m 10 -o /dev/null --data-urlencode "$field=$line" "$url" ) </dev/null >/dev/null 2>&1 &
+exit 0

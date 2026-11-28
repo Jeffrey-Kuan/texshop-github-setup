@@ -12,8 +12,10 @@ the page's tagged PDF, with no TeX installed on the Mac.
 3. Copies into `~/Library/TeXShop`: the engine `GitHub-PDF.engine`, the
    helper scripts `github-pdf-cancel`, `github-pdf-changes` and
    `github-pdf-copilot`, a quotes file, GitHub's command line tool `gh`, and
-   three items in the Macros menu ("Cancel GitHub compile", "Show changes
-   since last good compile", "Ask Copilot about failed compile").
+   four items in the Macros menu ("Cancel GitHub compile", "Show changes
+   since last good compile", "Open last good version", "Ask Copilot about
+   failed compile"), and the
+   settings file for the anonymous usage reports (below).
    Anything it replaces is kept as a dated copy.
 4. Signs the Mac in to GitHub with GitHub's own browser sign-in, or first
    opens GitHub's sign-up page.
@@ -81,3 +83,29 @@ To test the install step alone without touching the real TeXShop folder:
 - There is no automatic update: send out a new disk image. Running the
   setup again replaces the engine, scripts and menu items; the repository
   step can be quit.
+
+## Anonymous usage reports
+
+After each press of Typeset (and each use of "Show changes" or "Ask
+Copilot") the engine sends one line to the address in `config.sh`
+(`REPORT_URL`, `REPORT_FIELD`); with `REPORT_URL` empty, nothing is sent.
+The first dialog of the setup says so.
+
+The line, fields separated by `|`: format (1), app version, random install
+number, macOS version, Mac type, action, kind of repository, result, total
+seconds, seconds waiting for GitHub, TeX Live year, error type, number of
+errors, pages, tagged (yes/no). The error type comes from a fixed list in
+`payload/github-pdf-report`; anything else is sent as "other". Names of
+files, folders, repositories and people, document text and LaTeX's own
+messages are never sent.
+
+On each Mac: `~/Library/TeXShop/GitHub-PDF-reports.conf` (`send=no` stops
+the reports); each report sent is also written to
+`~/Library/TeXShop/GitHub-PDF.log`. Running the setup again keeps the
+install number and a `send=no`.
+
+For a Google Form with one question: in the response spreadsheet, make a
+second sheet, type the headings format, app, id, macos, mac, action, kind,
+result, total, github, texlive, error, errors, pages, tagged in its first
+row, and put this in cell A2; the reports then appear split into columns:
+`=ARRAYFORMULA(IF('Form Responses 1'!B2:B="",,SPLIT('Form Responses 1'!B2:B,"|",FALSE,FALSE)))`

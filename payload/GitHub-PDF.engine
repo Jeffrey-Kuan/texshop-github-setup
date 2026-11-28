@@ -50,7 +50,22 @@ note() { printf '%s  %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$logfile" 2>/dev
 if [ -f "$logfile" ]; then tail -200 "$logfile" > "$logfile.tmp" 2>/dev/null && mv "$logfile.tmp" "$logfile"; fi
 note "=== start pid $$, file $1"
 note "signals ignored on entry: $(trap -p | tr '\n' ' ')"
-trap 'note "exit"' EXIT
+
+# The anonymous usage report (bin/github-pdf-report, which lists what is
+# sent and how to switch it off). These are filled in along the way and sent
+# once, when this press ends, however it ends.
+t0=$(date +%s)
+r_action=compile; r_kind=""; r_result=""; r_github=""; r_texlive=""
+r_error=""; r_errors=""; r_pages=""; r_tagged=""
+on_exit() {
+  note "exit"
+  [ "$r_action" = compile ] || return 0
+  "$HOME/Library/TeXShop/bin/github-pdf-report" action=compile kind="$r_kind" \
+    result="${r_result:-stopped}" total=$(( $(date +%s) - t0 )) github="$r_github" \
+    texlive="$r_texlive" error="$r_error" errors="$r_errors" pages="$r_pages" \
+    tagged="$r_tagged" 2>/dev/null
+}
+trap on_exit EXIT
 
 # If TeXShop stops listening (Abort may simply close the console's end of
 # the connection), a line cannot be delivered; treat that as an abort too.
@@ -61,7 +76,7 @@ fail() { say ""; say "STOPPED: $*"; note "stopped: $*"; exit 1; }
 # "papers" kind of repository), stop it on GitHub as well, so that it does
 # not run on for nothing. A build started by a push (the sandbox) is left
 # alone: it is also what updates the website.
-runid=""; repo=""; mode=""; waiting=no; asked=no; before=""
+runid=""; repo=""; mode=""; waiting=no; asked=no; before=""; wait_start=""
 on_abort() {
   trap - TERM INT HUP QUIT PIPE
   note "abort detected: $1 (waiting=$waiting mode=$mode run=$runid)"
@@ -87,6 +102,8 @@ on_abort() {
   fi
   note "$msg"
   printf '\n%s\n' "$msg" 2>/dev/null
+  r_result=cancelled
+  [ -n "$wait_start" ] && r_github=$(( $(date +%s) - wait_start ))
   exit 130
 }
 trap 'on_abort "signal TERM"' TERM
@@ -137,6 +154,7 @@ if [ -f "$reqflag" ]; then
   rm -f "$reqflag"
   case "$asked_at" in ''|*[!0-9]*) asked_at=0 ;; esac
   if [ "$asked_file" = "$file" ] && [ $(( $(date +%s) - asked_at )) -lt 20 ]; then
+    r_action=none
     case "$asked_what" in
       changes) note "showing changes, not a compile"
                "$HOME/Library/TeXShop/bin/github-pdf-changes" "$file" & wait $! ;;
@@ -149,13 +167,15 @@ fi
 
 cd "$filedir" || fail "Cannot open $filedir"
 root=$(git rev-parse --show-toplevel 2>/dev/null) \
-  || fail "This file is not inside a folder cloned from GitHub: $filedir"
+  || { r_result=not-a-repository; fail "This file is not inside a folder cloned from GitHub: $filedir"; }
 root=$(cd "$root" && pwd -P)
 rel="${file#"$root"/}"
 cd "$root" || fail "Cannot open $root"
+if [ -f .github/workflows/build-pdf.yml ]; then r_kind=paper; else r_kind=sandbox; fi
+grep -q '^[^%]*\\DocumentMetadata' "$file" 2>/dev/null && r_tagged=yes || r_tagged=no
 
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null) \
-  || fail "Cannot reach the GitHub repository for $root. Is 'gh auth login' done?"
+  || r_result=no-github; [ -n "$repo" ] || fail "Cannot reach the GitHub repository for $root. Is 'gh auth login' done?"
 branch=$(git rev-parse --abbrev-ref HEAD)
 [ "$branch" != "HEAD" ] || fail "The folder is not on a branch (detached HEAD)."
 
@@ -189,7 +209,7 @@ if git diff --cached --quiet; then
   committed=no
   say "1/5  Nothing new to commit."
 else
-  git commit -q -m "Edit $rel (from TeXShop)" || fail "git commit failed."
+  git commit -q -m "Edit $rel (from TeXShop)" || { r_result=commit-failed; fail "git commit failed."; }
   committed=yes
   say "1/5  Committed your changes."
 fi
@@ -202,13 +222,14 @@ known=$(git rev-parse -q --verify "origin/$branch" 2>/dev/null)
 if ! git pull -q --rebase --autostash origin "$branch" 2>/tmp/github-pdf-pull.$$; then
   git rebase --abort 2>/dev/null
   cat /tmp/github-pdf-pull.$$; rm -f /tmp/github-pdf-pull.$$
+  r_result=clash
   fail "GitHub has changes that clash with yours. Nothing was pushed. Sort it out with git (or GitHub Desktop) in $root, then press Typeset again."
 fi
 rm -f /tmp/github-pdf-pull.$$
 # Is there anything to send? If so, the push may start a build by itself.
 ahead=$(git rev-list --count "origin/$branch..HEAD" 2>/dev/null || echo 0)
 if [ "$ahead" -gt 0 ] 2>/dev/null; then pushed=yes; else pushed=no; fi
-git push -q origin "$branch" || fail "git push failed."
+git push -q origin "$branch" || { r_result=push-failed; fail "git push failed."; }
 sha=$(git rev-parse HEAD)
 say "     Pushed to GitHub."
 
@@ -293,14 +314,14 @@ else
     runid=$(gh run list -R "$repo" --branch "$branch" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null)
   fi
 fi
-[ -n "$runid" ] || fail "GitHub did not start a build. Look at https://github.com/$repo/actions"
+[ -n "$runid" ] || r_result=no-build; [ -n "$runid" ] || fail "GitHub did not start a build. Look at https://github.com/$repo/actions"
 waiting=yes
 say "     Build: https://github.com/$repo/actions/runs/$runid"
 
 # ---- 3. wait --------------------------------------------------------------
 say "3/5  Waiting for GitHub. This usually takes two to four minutes."
 waiting=yes
-start=$(date +%s)
+start=$(date +%s); wait_start=$start
 conclusion=""
 # One line for company, once. After that, plain progress only.
 if [ "$FUN" = yes ]; then
@@ -313,10 +334,11 @@ while :; do
   if [ "$status" = "completed" ]; then break; fi
   # One plain line every 10 seconds, so that it is clear nothing has crashed.
   say "     ... still compiling ($(( elapsed / 60 ))m $(( elapsed % 60 ))s)"
-  [ "$elapsed" -lt 1800 ] || fail "Still not finished after 30 minutes. See https://github.com/$repo/actions/runs/$runid"
+  [ "$elapsed" -lt 1800 ] || r_result=timeout; [ "$elapsed" -lt 1800 ] || fail "Still not finished after 30 minutes. See https://github.com/$repo/actions/runs/$runid"
   nap 10
 done
 waiting=no
+r_github=$(( $(date +%s) - start ))
 say "     Finished: $conclusion"
 note "run $runid finished: $conclusion"
 
@@ -334,6 +356,20 @@ else
   log=""
 fi
 
+# Facts for the report, from LaTeX's log when there is one.
+if [ -n "$log" ] && [ -f "$log" ]; then
+  r_texlive=$(head -1 "$log" | sed -nE 's/.*TeX Live ([0-9]{4}).*/\1/p')
+  if [ "$conclusion" != success ]; then r_errors=$(grep -c -E '^! |^[^ ]*:[0-9]+: ' "$log"); else r_errors=0; fi
+  r_pages=$(grep -m1 -oE 'Output written on .* \(([0-9]+) pages?' "$log" | sed -nE 's/.*\(([0-9]+) pages?$/\1/p')
+  [ "$r_errors" -gt 0 ] 2>/dev/null && r_error=$("$HOME/Library/TeXShop/bin/github-pdf-report" --classify "$log")
+fi
+case "$conclusion" in
+  success)   r_result=success ;;
+  failure)   r_result=latex-error ;;
+  cancelled) r_result=cancelled ;;
+  *)         r_result="github-$conclusion" ;;
+esac
+
 if [ "$conclusion" != "success" ]; then
   say ""
   [ "$FUN" = yes ] && say "LaTeX hit some errors and could not shake them off:"
@@ -342,7 +378,9 @@ if [ "$conclusion" != "success" ]; then
   if [ -n "$log" ] && [ -f "$log" ]; then
     grep -A3 -E '^!|:[0-9]+: ' "$log" | head -60
   else
-    gh run view "$runid" -R "$repo" --log-failed 2>/dev/null | cut -f3- | sed 's/^[0-9T:.-]*Z //' | grep -A4 -E '^!|rror' | head -60
+    gh run view "$runid" -R "$repo" --log-failed 2>/dev/null | cut -f3- | sed 's/^[0-9T:.-]*Z //' > "$tmp/failed.txt"
+    grep -A4 -E '^!|rror' "$tmp/failed.txt" | head -60
+    r_error=$("$HOME/Library/TeXShop/bin/github-pdf-report" --classify "$tmp/failed.txt")
   fi
   say "------------------------------------------------------------"
 fi
@@ -366,6 +404,7 @@ fi
 
 if [ ! -f "$found" ]; then
   rm -rf "$tmp"
+  [ "$r_result" = success ] && r_result=no-pdf
   if [ "$mode" = push ]; then
     fail "The build has no PDF for $rel. (In the sandbox, a page that LuaLaTeX cannot compile gets no PDF; the build log says why.) See https://github.com/$repo/actions/runs/$runid"
   fi

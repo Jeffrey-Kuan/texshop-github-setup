@@ -71,6 +71,26 @@ install)
   put "$here/payload/github-pdf-cancel"  "$ts/bin/github-pdf-cancel"
   put "$here/payload/github-pdf-copilot" "$ts/bin/github-pdf-copilot"
   put "$here/payload/github-pdf-changes" "$ts/bin/github-pdf-changes"
+  put "$here/payload/github-pdf-report"  "$ts/bin/github-pdf-report"
+  # Settings for the anonymous usage reports. The random install number,
+  # and a "send=no" the person has chosen, are kept from an earlier setup.
+  conf="$ts/GitHub-PDF-reports.conf"
+  rid=$(sed -n 's/^id=//p' "$conf" 2>/dev/null | head -1)
+  [ -n "$rid" ] || rid=$(uuidgen | tr 'A-Z' 'a-z')
+  rsend=$(sed -n 's/^send=//p' "$conf" 2>/dev/null | head -1)
+  [ -n "$rsend" ] || rsend=yes
+  cat > "$conf" <<CONF
+# Anonymous usage reports from the GitHub-PDF engine: one line per press of
+# Typeset (success or not, how long, error type; never file names or text).
+# The full list is in ~/Library/TeXShop/bin/github-pdf-report, and each
+# report sent is also written to ~/Library/TeXShop/GitHub-PDF.log.
+# To stop sending them, change  send=yes  to  send=no.
+send=$rsend
+url=$REPORT_URL
+field=$REPORT_FIELD
+id=$rid
+version=$APP_VERSION
+CONF
   # The quotes file is the person's own once installed: never overwritten.
   [ -f "$ts/GitHub-PDF-quotes.txt" ] || cp "$here/payload/GitHub-PDF-quotes.txt" "$ts/GitHub-PDF-quotes.txt"
   # GitHub's command line tool, unless this Mac has one already.
@@ -79,13 +99,13 @@ install)
     cp "$here/payload/github-cli/LICENSE" "$ts/bin/github-cli/LICENSE" 2>/dev/null
   fi
 
-  # The three items in TeXShop's Macros menu. Items of the same name from an
+  # The four items in TeXShop's Macros menu. Items of the same name from an
   # earlier setup are replaced; everything else in the menu is left alone.
   cp -p "$macros" "$ts/Macros/Macros_Latex.plist.before-github-setup-$stamp"
   work=$(mktemp /tmp/texshop-github-setup.XXXXXX) || exit 1
   cp "$macros" "$work"
   plutil -convert xml1 "$work" || { echo "Could not read TeXShop's Macros menu."; rm -f "$work"; exit 1; }
-  for name in "Cancel GitHub compile" "Ask Copilot about failed compile" "Show changes since last good compile"; do
+  for name in "Cancel GitHub compile" "Ask Copilot about failed compile" "Show changes since last good compile" "Open last good version"; do
     i=0
     while item=$(/usr/libexec/PlistBuddy -c "Print :submenu:$i:name" "$work" 2>/dev/null); do
       if [ "$item" = "$name" ]; then
@@ -96,6 +116,7 @@ install)
     done
   done
   plutil -insert submenu.0 -xml "$(cat "$here/payload/macro-copilot.xml")" "$work" \
+    && plutil -insert submenu.0 -xml "$(cat "$here/payload/macro-open-good.xml")" "$work" \
     && plutil -insert submenu.0 -xml "$(cat "$here/payload/macro-changes.xml")" "$work" \
     && plutil -insert submenu.0 -xml "$(cat "$here/payload/macro-cancel.xml")" "$work" \
     && plutil -lint -s "$work" \

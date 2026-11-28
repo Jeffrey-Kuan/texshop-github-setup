@@ -14,6 +14,11 @@
 #   github-pdf-changes /path/to/document.tex
 #   github-pdf-changes --request /path/to/document.tex
 #       (only leaves the note for the engine)
+#   github-pdf-changes --copy /path/to/document.tex
+#       (Macros > Open last good version: saves the .tex file as it was at
+#       the last good compile, as a read-only copy in ~/Downloads/GitHub-PDF,
+#       and prints where; the menu item opens it in TeXShop. The document
+#       itself is not touched.)
 #   github-pdf-changes --good /path/to/document.tex
 #       (only prints the commit of the last good compile, if one is known;
 #       github-pdf-copilot uses this)
@@ -46,9 +51,26 @@ case "$1" in
     printf '%s\n%s\n%s\n' "$(date +%s)" "$dir/$(basename "$2")" changes > "$flag"
     exit 0 ;;
   --good) mode=good; shift ;;
+  --copy) mode=copy; shift ;;
 esac
 
-stop() { [ "$mode" = good ] && exit 1; printf '\n%s\n' "$*"; note "stopped: $(printf '%s' "$*" | head -1)"; exit 0; }
+# The anonymous usage report (bin/github-pdf-report): only that this menu
+# item was used, and how it ended.
+report() {
+  case "$mode" in
+    show) "$HOME/Library/TeXShop/bin/github-pdf-report" action=changes result="$1" 2>/dev/null ;;
+    copy) "$HOME/Library/TeXShop/bin/github-pdf-report" action=open-good result="$1" 2>/dev/null ;;
+  esac
+}
+stop() {
+  [ "$mode" = good ] && exit 1
+  # For the menu item's message box: the text alone, without "Show changes:".
+  if [ "$mode" = copy ]; then
+    printf '%s\n' "$*" | sed 's/^Show changes: //; s/this menu item can show what changed after it/this menu item can open that version/'
+    note "stopped: $(printf '%s' "$*" | head -1)"; report "${r_result:-stopped}"; exit 0
+  fi
+  printf '\n%s\n' "$*"; note "stopped: $(printf '%s' "$*" | head -1)"; report "${r_result:-stopped}"; exit 0
+}
 
 file="$1"
 [ -f "$file" ] || stop "Show changes: there is no file $file. Save the document first."
@@ -95,9 +117,35 @@ if [ "$mode" = good ]; then
   echo "$good"; exit 0
 fi
 
+[ -n "$good" ] || r_result=no-record
+[ -n "$good" ] || [ "$mode" != copy ] || stop "There is no record yet of $rel compiling without errors on GitHub, so there is no earlier version to open.
+
+The GitHub-PDF engine keeps that record from now on: once a compile of this document succeeds, this menu item can open that version."
 [ -n "$good" ] || stop "Show changes: there is no record of $rel compiling without errors on GitHub, so there is nothing to compare with.
 
 The GitHub-PDF engine keeps that record from now on: once a compile of this document succeeds, this menu item can show what changed after it."
+
+# ---- Open last good version -------------------------------------------------
+if [ "$mode" = copy ]; then
+  git cat-file -e "$good:$rel" 2>/dev/null || { r_result=not-in-version; stop "$rel did not exist yet at the last good compile ($(git log -1 --format=%ad --date=format:'%B %-d, %H:%M' "$good")), so there is no earlier version of it to open."; }
+  if [ "$source" = record ] && [ -n "$rec_time" ]; then t="$rec_time"; else t=$(git log -1 --format=%at "$good"); fi
+  label=$(date -r "$t" '+%b %-d %H.%M')
+  destdir="$HOME/Downloads/GitHub-PDF/$(basename "$root")"
+  [ "$reldir" = "." ] || destdir="$destdir/$reldir"
+  stem=$(basename "${rel%.tex}")
+  mkdir -p "$destdir" || stop "Could not make the folder $destdir."
+  # Only the newest copy of each document is kept.
+  for old in "$destdir/$stem (last good, "*").tex"; do [ -f "$old" ] && { chmod u+w "$old"; rm -f "$old"; }; done
+  dest="$destdir/$stem (last good, $label).tex"
+  git show "$good:$rel" > "$dest" || stop "Could not save the copy to $dest."
+  # Read-only: it is for reading and copying from; edits belong in the
+  # document itself.
+  chmod a-w "$dest"
+  note "copy of last good version ($good) at $dest"
+  report opened
+  printf '%s\n' "$dest"
+  exit 0
+fi
 
 when=$(git log -1 --format='%ad' --date=format:'%A %B %-d, %H:%M' "$good")
 [ "$source" = record ] && [ -n "$rec_time" ] && when=$(date -r "$rec_time" '+%A %B %-d, %H:%M' 2>/dev/null || echo "$when")
@@ -128,6 +176,7 @@ spec=(-- "$reldir" ':(exclude)*.pdf' ':(exclude)*.log' ':(exclude)*.aux' ':(excl
 new=$(git ls-files --others --exclude-standard -- "$reldir" | grep -v -E '\.(pdf|log|aux|synctex\.gz)$')
 
 if git diff --quiet "$good" "${spec[@]}" && [ -z "$new" ]; then
+  r_result=nothing-changed
   echo "Nothing in this document's folder has changed since then."
   echo "So the cause is probably not in the document itself, but in a file"
   echo "elsewhere in the repository (listed below, if any changed) or on"
@@ -175,4 +224,5 @@ if [ -n "$others" ]; then
   printf '%s\n' "$others" | head -20 | sed 's/^/  /'
   [ "$(printf '%s\n' "$others" | wc -l)" -gt 20 ] && echo "  ..."
 fi
+report "${r_result:-shown}"
 exit 0

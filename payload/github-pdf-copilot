@@ -52,12 +52,16 @@ fi
 file="$1"
 tmp=$(mktemp -d /tmp/github-pdf-copilot.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
-stop() { printf '\n%s\n' "$*"; note "stopped: $(printf '%s' "$*" | head -1)"; exit 0; }
+# The anonymous usage report (bin/github-pdf-report): only that this menu
+# item was used, and how it ended.
+report() { "$HOME/Library/TeXShop/bin/github-pdf-report" action=copilot result="$1" 2>/dev/null; }
+stop() { printf '\n%s\n' "$*"; note "stopped: $(printf '%s' "$*" | head -1)"; report "${r_result:-stopped}"; exit 0; }
 
 note "start, file $file"
 [ -f "$file" ] || stop "Ask Copilot: there is no file $file. Save the document first."
 copilot="$HOME/.local/share/gh/copilot/copilot"
 [ -x "$copilot" ] || copilot=$(command -v copilot)
+[ -n "$copilot" ] && [ -x "$copilot" ] || r_result=not-installed
 [ -n "$copilot" ] && [ -x "$copilot" ] || stop "Ask Copilot: the Copilot command-line tool is not installed. Run  gh copilot  in Terminal once to install it and sign in."
 
 cd "$(dirname "$file")" || stop "Ask Copilot: cannot open the folder of $file."
@@ -89,6 +93,7 @@ if [ -n "$2" ]; then   # a compile named by hand
 fi
 [ -n "$runid" ] || stop "Ask Copilot: found no GitHub compile of $(basename "$file") in the engine's diary. Typeset it with the GitHub-PDF engine first."
 if [ "$result" = "success" ]; then
+  r_result=nothing-to-ask
   stop "The last GitHub compile of $(basename "$file") ($when) succeeded, so there is nothing to ask Copilot about.
 
 If you have changed the file since, typeset it again with the GitHub-PDF engine, and ask again if that compile fails."
@@ -232,4 +237,5 @@ echo "------------------------------------------------------------"
 head -45 "$tmp/errors.txt"
 echo "------------------------------------------------------------"
 echo "The whole log: https://github.com/$repo/actions/runs/$runid"
+if [ -s "$tmp/answer.txt" ]; then report answered; elif [ "$status" = 142 ]; then report timeout; else report no-answer; fi
 exit 0
