@@ -60,6 +60,8 @@ r_error=""; r_errors=""; r_pages=""; r_tagged=""
 on_exit() {
   note "exit"
   [ "$r_action" = compile ] || return 0
+  # News about this tool, at most once a day (bin/github-pdf-news).
+  "$HOME/Library/TeXShop/bin/github-pdf-news" 2>/dev/null
   "$HOME/Library/TeXShop/bin/github-pdf-report" action=compile kind="$r_kind" \
     result="${r_result:-stopped}" total=$(( $(date +%s) - t0 )) github="$r_github" \
     texlive="$r_texlive" error="$r_error" errors="$r_errors" pages="$r_pages" \

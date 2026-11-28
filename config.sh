@@ -19,6 +19,10 @@ SIGNUP_URL=""
 REPORT_URL=""
 REPORT_FIELD=""
 
+# News about this tool: a public file that the engine reads once a day and
+# shows as a Mac notification (payload/github-pdf-news). Empty: no news.
+NEWS_URL="https://raw.githubusercontent.com/Jeffrey-Kuan/tsb-github-news/main/news.json"
+
 # Who the email address goes to (shown in the question).
 MAINTAINER="Jeffrey Kuan"
 

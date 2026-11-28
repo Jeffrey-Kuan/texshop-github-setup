@@ -73,6 +73,7 @@ install)
   put "$here/payload/github-pdf-changes" "$ts/bin/github-pdf-changes"
   put "$here/payload/github-pdf-report"  "$ts/bin/github-pdf-report"
   put "$here/payload/github-pdf-open"    "$ts/bin/github-pdf-open"
+  put "$here/payload/github-pdf-news"    "$ts/bin/github-pdf-news"
   # Settings for the anonymous usage reports. The random install number,
   # and a "send=no" the person has chosen, are kept from an earlier setup.
   conf="$ts/GitHub-PDF-reports.conf"
@@ -80,13 +81,20 @@ install)
   [ -n "$rid" ] || rid=$(uuidgen | tr 'A-Z' 'a-z')
   rsend=$(sed -n 's/^send=//p' "$conf" 2>/dev/null | head -1)
   [ -n "$rsend" ] || rsend=yes
+  rnews=$(sed -n 's/^news=//p' "$conf" 2>/dev/null | head -1)
+  [ -n "$rnews" ] || rnews=yes
   cat > "$conf" <<CONF
 # Anonymous usage reports from the GitHub-PDF engine: one line per press of
 # Typeset (success or not, how long, error type; never file names or text).
 # The full list is in ~/Library/TeXShop/bin/github-pdf-report, and each
 # report sent is also written to ~/Library/TeXShop/GitHub-PDF.log.
 # To stop sending them, change  send=yes  to  send=no.
+#
+# News about this tool: checked at most once a day, shown as a Mac
+# notification. To switch it off, change  news=yes  to  news=no.
 send=$rsend
+news=$rnews
+newsurl=$NEWS_URL
 url=$REPORT_URL
 field=$REPORT_FIELD
 id=$rid

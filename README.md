@@ -109,3 +109,12 @@ second sheet, type the headings format, app, id, macos, mac, action, kind,
 result, total, github, texlive, error, errors, pages, tagged in its first
 row, and put this in cell A2; the reports then appear split into columns:
 `=ARRAYFORMULA(IF('Form Responses 1'!B2:B="",,SPLIT('Form Responses 1'!B2:B,"|",FALSE,FALSE)))`
+
+## News
+
+Once a day (at the end of a press of Typeset) the engine reads `news.json`
+from the public repository `Jeffrey-Kuan/tsb-github-news` (`NEWS_URL` in
+`config.sh`) and shows each new message once, as a Mac notification and
+in TeXShop's console with its link. On a Mac's first check it only
+remembers the messages already there. `news=no` in
+`~/Library/TeXShop/GitHub-PDF-reports.conf` switches it off.
