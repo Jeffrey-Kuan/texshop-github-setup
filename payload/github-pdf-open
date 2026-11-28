@@ -1,0 +1,74 @@
+#!/bin/bash
+# github-pdf-open
+#
+# Opens the newest PDF of a document that the GitHub-PDF engine has
+# downloaded, without compiling again.
+#
+# Run from TeXShop: Macros > Open PDF. By hand:
+#   github-pdf-open /path/to/document.tex
+#
+# The engine keeps the newest PDF of each document in
+#   ~/Downloads/GitHub-PDF/<repository>/<folder>/<name>_<date>_<time>.pdf
+# This opens that file in Adobe Acrobat (or the usual PDF viewer if Acrobat
+# is not there). It prints nothing when all is well; otherwise one message,
+# which the menu item shows:
+#   * there is no PDF yet;
+#   * the PDF is older than the last saved changes to the .tex file;
+#   * GitHub has newer changes to the document, from someone else.
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH:$HOME/Library/TeXShop/bin/github-cli"
+enginelog="$HOME/Library/TeXShop/GitHub-PDF.log"
+note() { printf '%s  open: %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$enginelog" 2>/dev/null; }
+report() { "$HOME/Library/TeXShop/bin/github-pdf-report" action=open-pdf result="$1" 2>/dev/null; }
+
+file="$1"
+[ -f "$file" ] || { echo "There is no file $file. Save the document first."; exit 0; }
+filedir=$(cd "$(dirname "$file")" && pwd -P) || exit 0
+cd "$filedir" || exit 0
+root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+  echo "This document is not inside a folder cloned from GitHub, so the GitHub-PDF engine has made no PDF of it."; report not-a-repository; exit 0; }
+root=$(cd "$root" && pwd -P)
+rel="${filedir#"$root"}/$(basename "$file")"; rel="${rel#/}"
+stem=$(basename "${rel%.tex}")
+
+# The engine names the folder after the repository on GitHub, which is
+# nearly always the name of the folder on this Mac too. If not, ask GitHub.
+find_pdf() {
+  ls -t "$HOME/Downloads/GitHub-PDF/$1/$(dirname "$rel")/${stem}_"????-??-??_??.??.??.pdf 2>/dev/null | head -1
+}
+pdf=$(find_pdf "$(basename "$root")")
+if [ -z "$pdf" ]; then
+  name=$(cd "$root" && gh repo view --json name -q .name 2>/dev/null)
+  [ -n "$name" ] && pdf=$(find_pdf "$name")
+fi
+if [ -z "$pdf" ]; then
+  echo "There is no PDF of $stem yet. Typeset it with the GitHub-PDF engine first: the PDF is kept, and this menu item opens it again later."
+  note "no PDF of $rel"; report no-pdf; exit 0
+fi
+
+open -a "Adobe Acrobat" "$pdf" 2>/dev/null || open "$pdf"
+note "opened $pdf"
+
+# Is it up to date? Both checks are quiet when they cannot tell.
+msg=""
+if [ "$file" -nt "$pdf" ]; then
+  msg="This PDF is from before your latest saved changes ($(date -r "$pdf" '+%B %-d, %H:%M')). Press Typeset for a new one."
+  result=older-than-file
+else
+  # Changes on GitHub that this Mac does not have yet: someone else's work.
+  # A few seconds at most; without the internet, nothing is said.
+  cd "$root" || exit 0
+  branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+  if [ -n "$branch" ] && [ "$branch" != HEAD ] \
+     && perl -e 'alarm 8; exec @ARGV' git fetch -q origin "$branch" 2>/dev/null; then
+    theirs=$(git log --format='%an' "HEAD..origin/$branch" -- "$(dirname "$rel")" 2>/dev/null \
+             | grep -v '^github-actions\[bot\]$' | sort -u | paste -sd, - | sed 's/,/, /g')
+    if [ -n "$theirs" ]; then
+      msg="GitHub has newer changes to this document, by $theirs. Press Typeset to get them and a new PDF."
+      result=github-newer
+    fi
+  fi
+fi
+[ -n "$msg" ] && echo "$msg"
+report "${result:-opened}"
+exit 0

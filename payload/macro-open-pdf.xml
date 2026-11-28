@@ -1,0 +1,24 @@
+<dict>
+	<key>content</key>
+	<string>--Applescript
+
+-- Opens the newest PDF of this document that the GitHub-PDF engine has
+-- downloaded (in ~/Downloads/GitHub-PDF), without compiling again. Says so
+-- if there is none, or if it is older than the document's latest changes.
+set fileName to #FILEPATH#
+if fileName is equal to "" then
+	activate
+	display dialog "Please save the file first" buttons {"OK"} default button "OK"
+	return
+end if
+set answer to do shell script "$HOME/Library/TeXShop/bin/github-pdf-open " &amp; quoted form of fileName
+if answer is not "" then
+	activate
+	display dialog answer buttons {"OK"} default button "OK"
+end if
+</string>
+	<key>key</key>
+	<string></string>
+	<key>name</key>
+	<string>Open PDF</string>
+</dict>

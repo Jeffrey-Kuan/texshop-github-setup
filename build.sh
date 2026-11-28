@@ -25,8 +25,8 @@ osacompile -o "$app" Setup.applescript
 res="$app/Contents/Resources"
 cp setup.sh config.sh "$res/"
 mkdir -p "$res/payload"
-cp payload/GitHub-PDF.engine payload/github-pdf-cancel payload/github-pdf-copilot payload/github-pdf-changes payload/github-pdf-report \
-   payload/GitHub-PDF-quotes.txt payload/macro-cancel.xml payload/macro-copilot.xml payload/macro-changes.xml payload/macro-open-good.xml "$res/payload/"
+cp payload/GitHub-PDF.engine payload/github-pdf-cancel payload/github-pdf-copilot payload/github-pdf-changes payload/github-pdf-report payload/github-pdf-open \
+   payload/GitHub-PDF-quotes.txt payload/macro-cancel.xml payload/macro-copilot.xml payload/macro-changes.xml payload/macro-open-good.xml payload/macro-open-pdf.xml "$res/payload/"
 chmod 755 "$res/setup.sh" "$res/payload/GitHub-PDF.engine" "$res/payload"/github-pdf-*
 if [ -x vendor/gh ]; then
   mkdir -p "$res/payload/github-cli"
