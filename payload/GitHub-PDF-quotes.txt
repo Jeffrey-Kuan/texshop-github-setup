@@ -1,5 +1,5 @@
 # Quotes for step 0/5 of the GitHub-PDF engine in TeXShop.
-# One quote per line. A random one is shown each time you press Typeset.
+# One quote on each line. A random one is shown each time you press Typeset.
 # Lines starting with # and empty lines are ignored.
 #
 # Put your own lines below and delete the starter ones.

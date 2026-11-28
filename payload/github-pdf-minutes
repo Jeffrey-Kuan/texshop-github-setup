@@ -1,0 +1,79 @@
+#!/bin/bash
+# github-pdf-minutes OWNER/REPOSITORY
+#
+# How many of this month's free GitHub Actions minutes have been used:
+# an estimate, shown at most once a day in TeXShop's console, and as a Mac
+# notification when 80% or more is used.
+#
+# Only private repositories use minutes (public ones are free), so this
+# says nothing when the document's repository is public.
+#
+# The GitHub-PDF engine runs this at the end of a press of Typeset.
+#
+# How it counts: GitHub's exact figure needs a broad extra permission
+# ("user" scope), so this adds up instead the runs of this month in the
+# person's own private repositories, each rounded up to a whole minute, as
+# GitHub bills them. It cannot see the plan, so the allowance is assumed to
+# be a free account's 2,000 minutes; minutes_allowance= in the settings
+# file changes that (3000 for GitHub Pro).
+#
+# Settings: ~/Library/TeXShop/GitHub-PDF-reports.conf
+#   minutes=yes          (minutes=no switches it off)
+#   minutes_allowance=   (empty: 2000)
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH:$HOME/Library/TeXShop/bin/github-cli"
+ts="$HOME/Library/TeXShop"
+conf="$ts/GitHub-PDF-reports.conf"
+checked="$ts/.github-pdf-minutes-checked"
+diary="$ts/GitHub-PDF.log"
+note() { printf '%s  minutes: %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$diary" 2>/dev/null; }
+
+repo="$1"
+[ -n "$repo" ] || exit 0
+setting() { sed -n "s/^$1=//p" "$conf" 2>/dev/null | head -1; }
+[ "$(setting minutes)" = no ] && exit 0
+allowance=$(setting minutes_allowance)
+case "$allowance" in ''|*[!0-9]*) allowance=2000 ;; esac
+
+# Once a day.
+today=$(date +%Y-%m-%d)
+[ "$(cat "$checked" 2>/dev/null)" = "$today" ] && exit 0
+
+# Only for a private repository.
+private=$(gh repo view "$repo" --json isPrivate -q .isPrivate 2>/dev/null) || exit 0
+[ "$private" = true ] || exit 0
+echo "$today" > "$checked"
+
+login=$(gh api user -q .login 2>/dev/null) || exit 0
+month=$(date +%Y-%m-01)
+renewed=$(date -v1d -v+1m '+%B %-d')
+
+# The person's own private repositories that were pushed to this month
+# (a repository with no push this month has, nearly always, no runs).
+repos=$(gh repo list "$login" --visibility private -L 1000 --json nameWithOwner,pushedAt \
+          -q ".[] | select(.pushedAt >= \"$month\") | .nameWithOwner" 2>/dev/null)
+used=0
+for r in $repos; do
+  m=$(gh run list -R "$r" -L 1000 --created ">=$month" --json status,startedAt,updatedAt \
+        -q '[.[] | select(.status == "completed") | (((.updatedAt|fromdate) - (.startedAt|fromdate)) / 60 | ceil)] | add // 0' 2>/dev/null)
+  case "$m" in ''|*[!0-9]*) m=0 ;; esac
+  used=$((used + m))
+done
+pct=$((used * 100 / allowance))
+note "about $used of $allowance ($pct%) in $(echo $repos | wc -w | tr -d ' ') repositories"
+
+fmt() { printf "%'d" "$1"; }
+printf '\nGitHub minutes this month: about %s of %s used (%s%%), in your private repositories. Renewed %s.\n' \
+  "$(fmt $used)" "$(fmt $allowance)" "$pct" "$renewed"
+if [ "$pct" -ge 80 ]; then
+  if [ "$used" -ge "$allowance" ]; then
+    msg="About $(fmt $used) of your $(fmt $allowance) free GitHub minutes are used. Compiles in private repositories may stop until $renewed."
+  else
+    msg="About $(fmt $used) of your $(fmt $allowance) free GitHub minutes are used this month. They are renewed on $renewed."
+  fi
+  echo "$msg"
+  osascript -e 'on run argv
+    display notification (item 1 of argv) with title "TeXShop GitHub" subtitle "GitHub minutes"
+  end run' "$msg" </dev/null >/dev/null 2>&1
+fi
+exit 0

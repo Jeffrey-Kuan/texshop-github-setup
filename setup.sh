@@ -74,6 +74,7 @@ install)
   put "$here/payload/github-pdf-report"  "$ts/bin/github-pdf-report"
   put "$here/payload/github-pdf-open"    "$ts/bin/github-pdf-open"
   put "$here/payload/github-pdf-news"    "$ts/bin/github-pdf-news"
+  put "$here/payload/github-pdf-minutes" "$ts/bin/github-pdf-minutes"
   # Settings for the anonymous usage reports. The random install number,
   # and a "send=no" the person has chosen, are kept from an earlier setup.
   conf="$ts/GitHub-PDF-reports.conf"
@@ -83,8 +84,11 @@ install)
   [ -n "$rsend" ] || rsend=yes
   rnews=$(sed -n 's/^news=//p' "$conf" 2>/dev/null | head -1)
   [ -n "$rnews" ] || rnews=yes
+  rmin=$(sed -n 's/^minutes=//p' "$conf" 2>/dev/null | head -1)
+  [ -n "$rmin" ] || rmin=yes
+  rallow=$(sed -n 's/^minutes_allowance=//p' "$conf" 2>/dev/null | head -1)
   cat > "$conf" <<CONF
-# Anonymous usage reports from the GitHub-PDF engine: one line per press of
+# Anonymous usage reports from the GitHub-PDF engine: one line for each press of
 # Typeset (success or not, how long, error type; never file names or text).
 # The full list is in ~/Library/TeXShop/bin/github-pdf-report, and each
 # report sent is also written to ~/Library/TeXShop/GitHub-PDF.log.
@@ -95,6 +99,13 @@ install)
 send=$rsend
 news=$rnews
 newsurl=$NEWS_URL
+#
+# This month's GitHub minutes (only private repositories use them): shown
+# once a day after a compile, and as a notification from 80% on. The
+# allowance is a free account's 2000 unless set below (3000 for GitHub
+# Pro). To switch it off, change  minutes=yes  to  minutes=no.
+minutes=$rmin
+minutes_allowance=$rallow
 url=$REPORT_URL
 field=$REPORT_FIELD
 id=$rid

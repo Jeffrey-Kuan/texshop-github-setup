@@ -34,7 +34,7 @@
 # file, so that it is not committed by accident. Its name carries the time
 # of the download; only the newest one of each document is kept.
 #
-# Expect a few minutes per press: GitHub has to start a machine with TeX
+# Expect a minute or two for each press: GitHub has to start a machine with TeX
 # Live on it each time.
 
 # Everything is inside one function that is called on the last line. bash
@@ -62,6 +62,9 @@ on_exit() {
   [ "$r_action" = compile ] || return 0
   # News about this tool, at most once a day (bin/github-pdf-news).
   "$HOME/Library/TeXShop/bin/github-pdf-news" 2>/dev/null
+  # This month's GitHub minutes, at most once a day, for a private
+  # repository (bin/github-pdf-minutes). Gives up after 30 seconds.
+  [ -n "$repo" ] && perl -e 'alarm 30; exec @ARGV' "$HOME/Library/TeXShop/bin/github-pdf-minutes" "$repo" 2>/dev/null
   "$HOME/Library/TeXShop/bin/github-pdf-report" action=compile kind="$r_kind" \
     result="${r_result:-stopped}" total=$(( $(date +%s) - t0 )) github="$r_github" \
     texlive="$r_texlive" error="$r_error" errors="$r_errors" pages="$r_pages" \
@@ -182,7 +185,7 @@ branch=$(git rev-parse --abbrev-ref HEAD)
 [ "$branch" != "HEAD" ] || fail "The folder is not on a branch (detached HEAD)."
 
 # ---- 0. a line to start with ----------------------------------------------
-# One random line from the file below, one quote per line. Lines that are
+# One random line from the file below, which has one quote on each line. Lines that are
 # empty or start with # are skipped. Edit that file to change the quotes.
 quotes="$HOME/Library/TeXShop/GitHub-PDF-quotes.txt"
 if [ "$FUN" = yes ] && [ -f "$quotes" ]; then

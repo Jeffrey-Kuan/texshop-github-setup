@@ -45,7 +45,7 @@ echo "$today" > "$checked"
 
 json=$(curl -s -f -m 5 "$url") || { note "could not fetch $url"; exit 0; }
 
-# The messages, one per line: id, date, title, text, link, separated by
+# The messages, one on each line: id, date, title, text, link, separated by
 # the character 0x1F (a tab would not do: the shell merges empty fields).
 # Parsed with JavaScript, which every Mac has (osascript).
 list=$(osascript -l JavaScript -e 'function run(argv) {
