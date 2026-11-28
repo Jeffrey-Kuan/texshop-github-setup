@@ -29,7 +29,7 @@ end stopSetup
 
 on run
 	-- 1. What this is.
-	display dialog "This sets up TeXShop so that the Typeset button builds your Ximera pages on GitHub and shows you the tagged PDF. You do not need TeX installed on this Mac." & return & return & "It will:" & return & "  1. add a typesetting engine and two Macros menu items to TeXShop," & return & "  2. sign this Mac in to GitHub (or help you make an account)," & return & "  3. make your own copy of the Ximera sandbox on GitHub, and open its first page in TeXShop," & return & "  4. optionally set up GitHub Copilot, which can explain LaTeX errors." & return & return & "Nothing else on this Mac is changed, and your GitHub password is typed only on GitHub's own page." with title appTitle buttons {"Quit", "Continue"} default button "Continue" cancel button "Quit"
+	display dialog "This sets up TeXShop so that the Typeset button builds your Ximera pages on GitHub and shows you the tagged PDF. You do not need TeX installed on this Mac." & return & return & "It will:" & return & "  1. add a typesetting engine and three Macros menu items to TeXShop," & return & "  2. sign this Mac in to GitHub (or help you make an account)," & return & "  3. make your own copy of the Ximera sandbox on GitHub, and open its first page in TeXShop," & return & "  4. optionally set up GitHub Copilot, which can explain LaTeX errors." & return & return & "Nothing else on this Mac is changed, and your GitHub password is typed only on GitHub's own page." with title appTitle buttons {"Quit", "Continue"} default button "Continue" cancel button "Quit"
 
 	-- 2. TeXShop.
 	set r to sh("check-texshop")
@@ -119,6 +119,6 @@ on run
 	end if
 
 	-- 8. Done.
-	display dialog "Everything is set up." & return & return & "Your first page is " & mainTex & return & return & "It opens in TeXShop now. Press Typeset: the build takes several minutes, and the PDF opens when it is ready." & siteLine & return & return & "In TeXShop's Macros menu there are two new items: \"Cancel GitHub compile\" and \"Ask Copilot about failed compile\"." with title appTitle buttons {"Open my first page"} default button 1
+	display dialog "Everything is set up." & return & return & "Your first page is " & mainTex & return & return & "It opens in TeXShop now. Press Typeset: the build takes several minutes, and the PDF opens when it is ready." & siteLine & return & return & "In TeXShop's Macros menu there are three new items: \"Cancel GitHub compile\", \"Show changes since last good compile\" and \"Ask Copilot about failed compile\"." with title appTitle buttons {"Open my first page"} default button 1
 	sh("open " & quoted form of mainTex)
 end run

@@ -23,7 +23,10 @@
 #   2. if that compile failed, fetches LaTeX's error messages from GitHub;
 #   3. takes the .tex file in the version that was compiled (the whole file,
 #      or for a very long one the lines around each reported line);
-#   4. sends the messages and the file to Copilot (GitHub's command-line
+#   3b. if a compile of the document has worked before, takes the changes
+#      since then (from github-pdf-changes --good), where the mistake
+#      usually is;
+#   4. sends the messages, the file and the changes to Copilot (GitHub's command-line
 #      tool, installed with "gh copilot") and asks what is wrong;
 #   5. prints the answer, how much of the month's Copilot allowance is left
 #      and when it is renewed, and then the error messages themselves.
@@ -36,13 +39,13 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PAT
 enginelog="$HOME/Library/TeXShop/GitHub-PDF.log"
 note() { printf '%s  copilot: %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$enginelog" 2>/dev/null; }
 
-flag="$HOME/Library/TeXShop/.ask-copilot"
+flag="$HOME/Library/TeXShop/.github-pdf-request"
 if [ "$1" = "--request" ]; then
-  # The note for the engine: when it was left, and for which file. The
-  # engine acts on it only if it is a few seconds old and names the file
-  # being typeset, so a stale note cannot hijack a later compile.
+  # The note for the engine: when it was left, for which file, and what to
+  # do. The engine acts on it only if it is a few seconds old and names the
+  # file being typeset, so a stale note cannot hijack a later compile.
   dir=$(cd "$(dirname "$2")" 2>/dev/null && pwd -P) || exit 1
-  printf '%s\n%s\n' "$(date +%s)" "$dir/$(basename "$2")" > "$flag"
+  printf '%s\n%s\n%s\n' "$(date +%s)" "$dir/$(basename "$2")" copilot > "$flag"
   exit 0
 fi
 
@@ -146,8 +149,31 @@ else
   done
 fi
 
+# ---- 3b. what changed since the last compile that worked -----------------
+# Usually the mistake is in those lines, so Copilot is told about them.
+changes_part=""
+good=$("$HOME/Library/TeXShop/bin/github-pdf-changes" --good "$file" 2>/dev/null)
+if [ -n "$good" ] && [ -n "$sha" ] && git cat-file -e "$sha^{commit}" 2>/dev/null \
+   && [ "$good" != "$sha" ]; then
+  reldir=$(dirname "$rel")
+  git diff --no-color --no-ext-diff -U2 "$good" "$sha" -- "$reldir" \
+    ':(exclude)*.pdf' ':(exclude)*.log' ':(exclude)*.aux' 2>/dev/null | head -c 15000 > "$tmp/changes.txt"
+  if [ -s "$tmp/changes.txt" ]; then
+    changes_part="
+
+===== CHANGES SINCE THE LAST VERSION THAT COMPILED WITHOUT ERRORS (git diff; the mistake is most likely in the added lines) =====
+$(cat "$tmp/changes.txt")"
+  else
+    changes_part="
+
+===== CHANGES SINCE THE LAST VERSION THAT COMPILED WITHOUT ERRORS =====
+None in the document's folder. The cause may be outside the document, for example a newer package on the compile machine."
+  fi
+  note "added changes since $good to the question"
+fi
+
 # ---- 4. ask Copilot ---------------------------------------------------------
-prompt="A LaTeX document failed to compile with LuaLaTeX (TeX Live 2026). Below are the error messages from the log, the lines of the log just before the first error, and the .tex file with line numbers.
+prompt="A LaTeX document failed to compile with LuaLaTeX (TeX Live 2026). Below are the error messages from the log, the lines of the log just before the first error, the .tex file with line numbers, and, when known, the changes since the last version that compiled.
 
 Find what is wrong. One mistake often produces several messages; report each mistake once. The line LaTeX names is where it noticed the problem; the cause is often earlier, for example an unclosed brace, dollar sign or environment, or a command used where it does not belong. If the named line is itself correct, look above it for the cause. Do not use any tools and do not try to read or change files: answer only from what is given here.
 
@@ -160,7 +186,7 @@ $(cat "$tmp/errors.txt")
 $(cat "$tmp/before.txt" 2>/dev/null)
 
 ===== $shown =====
-$(cat "$tmp/excerpt.txt")"
+$(cat "$tmp/excerpt.txt")$changes_part"
 
 echo "2/3  Sending them to Copilot with the .tex file ..."
 mkdir -p "$tmp/empty"

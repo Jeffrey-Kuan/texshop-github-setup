@@ -70,6 +70,7 @@ install)
   put "$here/payload/GitHub-PDF.engine"  "$ts/Engines/GitHub-PDF.engine" || { echo "Could not install the engine."; exit 1; }
   put "$here/payload/github-pdf-cancel"  "$ts/bin/github-pdf-cancel"
   put "$here/payload/github-pdf-copilot" "$ts/bin/github-pdf-copilot"
+  put "$here/payload/github-pdf-changes" "$ts/bin/github-pdf-changes"
   # The quotes file is the person's own once installed: never overwritten.
   [ -f "$ts/GitHub-PDF-quotes.txt" ] || cp "$here/payload/GitHub-PDF-quotes.txt" "$ts/GitHub-PDF-quotes.txt"
   # GitHub's command line tool, unless this Mac has one already.
@@ -78,13 +79,13 @@ install)
     cp "$here/payload/github-cli/LICENSE" "$ts/bin/github-cli/LICENSE" 2>/dev/null
   fi
 
-  # The two items in TeXShop's Macros menu. Items of the same name from an
+  # The three items in TeXShop's Macros menu. Items of the same name from an
   # earlier setup are replaced; everything else in the menu is left alone.
   cp -p "$macros" "$ts/Macros/Macros_Latex.plist.before-github-setup-$stamp"
   work=$(mktemp /tmp/texshop-github-setup.XXXXXX) || exit 1
   cp "$macros" "$work"
   plutil -convert xml1 "$work" || { echo "Could not read TeXShop's Macros menu."; rm -f "$work"; exit 1; }
-  for name in "Cancel GitHub compile" "Ask Copilot about failed compile"; do
+  for name in "Cancel GitHub compile" "Ask Copilot about failed compile" "Show changes since last good compile"; do
     i=0
     while item=$(/usr/libexec/PlistBuddy -c "Print :submenu:$i:name" "$work" 2>/dev/null); do
       if [ "$item" = "$name" ]; then
@@ -95,6 +96,7 @@ install)
     done
   done
   plutil -insert submenu.0 -xml "$(cat "$here/payload/macro-copilot.xml")" "$work" \
+    && plutil -insert submenu.0 -xml "$(cat "$here/payload/macro-changes.xml")" "$work" \
     && plutil -insert submenu.0 -xml "$(cat "$here/payload/macro-cancel.xml")" "$work" \
     && plutil -lint -s "$work" \
     || { echo "Could not add the items to TeXShop's Macros menu."; rm -f "$work"; exit 1; }

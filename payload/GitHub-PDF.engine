@@ -126,19 +126,23 @@ file="$filedir/$(basename "$1")"
 [ -f "$file" ] || fail "No such file: $file"
 case "$file" in *.tex) ;; *) fail "Not a .tex file: $file" ;; esac
 
-# ---- Macros > Ask Copilot about failed compile ------------------------------
-# That menu item leaves a note (bin/github-pdf-copilot --request) and presses
-# Typeset. If the note is fresh and names this file, this press is a question
-# for Copilot, not a compile: nothing is committed or pushed. The answer is
-# printed here in the console.
-askflag="$HOME/Library/TeXShop/.ask-copilot"
-if [ -f "$askflag" ]; then
-  asked_at=$(sed -n 1p "$askflag"); asked_file=$(sed -n 2p "$askflag")
-  rm -f "$askflag"
+# ---- Macros > Ask Copilot / Show changes since last good compile -----------
+# Those menu items leave a note (bin/github-pdf-copilot --request or
+# bin/github-pdf-changes --request) and press Typeset. If the note is fresh
+# and names this file, this press runs that script instead of compiling:
+# nothing is committed or pushed. What it prints appears here in the console.
+reqflag="$HOME/Library/TeXShop/.github-pdf-request"
+if [ -f "$reqflag" ]; then
+  asked_at=$(sed -n 1p "$reqflag"); asked_file=$(sed -n 2p "$reqflag"); asked_what=$(sed -n 3p "$reqflag")
+  rm -f "$reqflag"
   case "$asked_at" in ''|*[!0-9]*) asked_at=0 ;; esac
   if [ "$asked_file" = "$file" ] && [ $(( $(date +%s) - asked_at )) -lt 20 ]; then
-    note "question for Copilot, not a compile"
-    "$HOME/Library/TeXShop/bin/github-pdf-copilot" "$file" & wait $!
+    case "$asked_what" in
+      changes) note "showing changes, not a compile"
+               "$HOME/Library/TeXShop/bin/github-pdf-changes" "$file" & wait $! ;;
+      *)       note "question for Copilot, not a compile"
+               "$HOME/Library/TeXShop/bin/github-pdf-copilot" "$file" & wait $! ;;
+    esac
     exit 0
   fi
 fi
@@ -341,6 +345,23 @@ if [ "$conclusion" != "success" ]; then
     gh run view "$runid" -R "$repo" --log-failed 2>/dev/null | cut -f3- | sed 's/^[0-9T:.-]*Z //' | grep -A4 -E '^!|rror' | head -60
   fi
   say "------------------------------------------------------------"
+fi
+
+# Remember how this version of the document fared, for Macros > Show changes
+# since last good compile. The record is kept in this repository's .git
+# folder (github-pdf-results), which is never pushed. A cancelled build says
+# nothing about the document and is not recorded.
+compiled=$(gh run view "$runid" -R "$repo" --json headSha -q .headSha 2>/dev/null)
+[ -n "$compiled" ] || compiled="$sha"
+results="$(git rev-parse --absolute-git-dir 2>/dev/null)/github-pdf-results"
+if [ "$conclusion" = "success" ] && [ -f "$found" ]; then
+  printf '%s good %s %s\n' "$compiled" "$(date +%s)" "$rel" >> "$results" 2>/dev/null
+elif [ "$conclusion" = "success" ] || [ "$conclusion" = "failure" ]; then
+  printf '%s bad %s %s\n' "$compiled" "$(date +%s)" "$rel" >> "$results" 2>/dev/null
+fi
+# Keep it short.
+if [ -f "$results" ] && [ "$(wc -l < "$results")" -gt 1000 ]; then
+  tail -500 "$results" > "$results.tmp" && mv "$results.tmp" "$results"
 fi
 
 if [ ! -f "$found" ]; then

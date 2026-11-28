@@ -10,8 +10,10 @@ the page's tagged PDF, with no TeX installed on the Mac.
 2. Checks for git; if it is missing, starts Apple's installer for the
    command line tools.
 3. Copies into `~/Library/TeXShop`: the engine `GitHub-PDF.engine`, the
-   helper scripts `github-pdf-cancel` and `github-pdf-copilot`, a quotes
-   file, GitHub's command line tool `gh`, and two items in the Macros menu.
+   helper scripts `github-pdf-cancel`, `github-pdf-changes` and
+   `github-pdf-copilot`, a quotes file, GitHub's command line tool `gh`, and
+   three items in the Macros menu ("Cancel GitHub compile", "Show changes
+   since last good compile", "Ask Copilot about failed compile").
    Anything it replaces is kept as a dated copy.
 4. Signs the Mac in to GitHub with GitHub's own browser sign-in, or first
    opens GitHub's sign-up page.

@@ -1,0 +1,178 @@
+#!/bin/bash
+# github-pdf-changes
+#
+# Shows what has changed in a document since the last time GitHub compiled
+# it without errors. When a compile fails, the mistake is usually in those
+# lines.
+#
+# Run from TeXShop: Macros > Show changes since last good compile.
+#   Like "Ask Copilot", the menu item leaves a note for the GitHub-PDF
+#   engine (the --request form below) and presses Typeset. The engine finds
+#   the note and, instead of compiling, runs this script, so the changes
+#   appear in the console. Nothing is committed or pushed.
+# By hand:
+#   github-pdf-changes /path/to/document.tex
+#   github-pdf-changes --request /path/to/document.tex
+#       (only leaves the note for the engine)
+#   github-pdf-changes --good /path/to/document.tex
+#       (only prints the commit of the last good compile, if one is known;
+#       github-pdf-copilot uses this)
+#
+# Where "the last good compile" comes from, newest first:
+#   * the GitHub-PDF engine's own record of each compile, kept in the
+#     repository's .git folder (github-pdf-results; never pushed);
+#   * in a repository that commits its PDFs (build-on-commit.yml), the
+#     commits "PDF: main.pdf (built from 1234abc)" by github-actions[bot]:
+#     each one names a version that compiled.
+#
+# What is shown: the changes in the document's folder between that version
+# and the files as they are on this Mac now (including edits not yet
+# compiled), word by word; the presses of Typeset in between; and the names
+# of files elsewhere in the repository that changed too.
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH:$HOME/Library/TeXShop/bin/github-cli"
+
+enginelog="$HOME/Library/TeXShop/GitHub-PDF.log"
+note() { printf '%s  changes: %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$enginelog" 2>/dev/null; }
+flag="$HOME/Library/TeXShop/.github-pdf-request"
+
+mode=show
+case "$1" in
+  --request)
+    # The note for the engine: when it was left, for which file, and what
+    # to do. The engine acts on it only if it is a few seconds old and names
+    # the file being typeset, so a stale note cannot hijack a later compile.
+    dir=$(cd "$(dirname "$2")" 2>/dev/null && pwd -P) || exit 1
+    printf '%s\n%s\n%s\n' "$(date +%s)" "$dir/$(basename "$2")" changes > "$flag"
+    exit 0 ;;
+  --good) mode=good; shift ;;
+esac
+
+stop() { [ "$mode" = good ] && exit 1; printf '\n%s\n' "$*"; note "stopped: $(printf '%s' "$*" | head -1)"; exit 0; }
+
+file="$1"
+[ -f "$file" ] || stop "Show changes: there is no file $file. Save the document first."
+filedir=$(cd "$(dirname "$file")" && pwd -P) || stop "Show changes: cannot open the folder of $file."
+cd "$filedir" || exit 0
+root=$(git rev-parse --show-toplevel 2>/dev/null) || stop "Show changes: $file is not inside a folder cloned from GitHub."
+root=$(cd "$root" && pwd -P)
+rel="${filedir#"$root"}/$(basename "$file")"; rel="${rel#/}"
+reldir=$(dirname "$rel")
+gitdir=$(git rev-parse --absolute-git-dir)
+cd "$root" || exit 0
+[ "$mode" = show ] && note "start, file $rel"
+
+# ---- the last good compile ------------------------------------------------
+iscommit() { [ -n "$1" ] && git cat-file -e "$1^{commit}" 2>/dev/null; }
+
+# 1. The engine's record: lines "SHA good|bad UNIXTIME PATH".
+rec_sha=""; rec_time=""
+if [ -f "$gitdir/github-pdf-results" ]; then
+  while read -r s r t f; do
+    [ "$f" = "$rel" ] && [ "$r" = good ] && iscommit "$s" && { rec_sha=$s; rec_time=$t; }
+  done < "$gitdir/github-pdf-results"
+fi
+
+# 2. The PDF commits of build-on-commit.yml. A commit that names more than
+#    one document still says which PDFs it changed.
+pdf_sha=""
+if [ -f .github/workflows/build-on-commit.yml ]; then
+  short=$(git log -1 --author='github-actions\[bot\]' --format=%s -- "${rel%.tex}.pdf" 2>/dev/null \
+          | sed -n 's/.*(built from \([0-9a-f]\{7,40\}\)).*/\1/p')
+  [ -n "$short" ] && pdf_sha=$(git rev-parse -q --verify "$short^{commit}" 2>/dev/null)
+fi
+
+# Take the newer of the two.
+good="$rec_sha"; source=record
+if [ -n "$pdf_sha" ]; then
+  if [ -z "$good" ] || { [ "$good" != "$pdf_sha" ] && git merge-base --is-ancestor "$good" "$pdf_sha" 2>/dev/null; }; then
+    good="$pdf_sha"; source=pdf
+  fi
+fi
+
+if [ "$mode" = good ]; then
+  [ -n "$good" ] || exit 1
+  echo "$good"; exit 0
+fi
+
+[ -n "$good" ] || stop "Show changes: there is no record of $rel compiling without errors on GitHub, so there is nothing to compare with.
+
+The GitHub-PDF engine keeps that record from now on: once a compile of this document succeeds, this menu item can show what changed after it."
+
+when=$(git log -1 --format='%ad' --date=format:'%A %B %-d, %H:%M' "$good")
+[ "$source" = record ] && [ -n "$rec_time" ] && when=$(date -r "$rec_time" '+%A %B %-d, %H:%M' 2>/dev/null || echo "$when")
+note "last good compile $good ($source)"
+
+echo "Changes to $rel"
+echo "since the last compile that worked: $when"
+echo "(version $(git rev-parse --short "$good"))"
+echo
+
+# ---- the presses of Typeset since then ------------------------------------
+# GitHub's own PDF commits are left out: they change no source.
+presses=$(git log --format='  %ad  %an: %s' --date=format:'%b %-d %H:%M' \
+          --perl-regexp --author='^(?!github-actions\[bot\])' "$good..HEAD" -- "$reldir" 2>/dev/null)
+if [ -n "$presses" ]; then
+  echo "Saved versions since then (newest first):"
+  printf '%s\n' "$presses" | head -15
+  [ "$(printf '%s\n' "$presses" | wc -l)" -gt 15 ] && echo "  ... and $(( $(printf '%s\n' "$presses" | wc -l) - 15 )) older"
+  echo
+fi
+
+# ---- the changes in the document's folder ---------------------------------
+# From the good version to the files on this Mac now. The compiled PDFs and
+# LaTeX's own by-products are left out. Word by word: a LaTeX paragraph is
+# often one long line, and a changed brace is easier to see this way.
+spec=(-- "$reldir" ':(exclude)*.pdf' ':(exclude)*.log' ':(exclude)*.aux' ':(exclude)*.synctex.gz')
+# Files not yet known to git (a new picture, a new .bib) are listed too.
+new=$(git ls-files --others --exclude-standard -- "$reldir" | grep -v -E '\.(pdf|log|aux|synctex\.gz)$')
+
+if git diff --quiet "$good" "${spec[@]}" && [ -z "$new" ]; then
+  echo "Nothing in this document's folder has changed since then."
+  echo "So the cause is probably not in the document itself, but in a file"
+  echo "elsewhere in the repository (listed below, if any changed) or on"
+  echo "GitHub's side, for example a newer version of a LaTeX package."
+else
+  echo "Changed files in this document's folder:"
+  git diff --stat=72 "$good" "${spec[@]}" | sed 's/^/  /'
+  [ -n "$new" ] && printf '%s\n' "$new" | sed 's/^/  (new, not yet saved to git) /'
+  echo
+  echo "The changes. Lines are marked with the file's line numbers now;"
+  echo "[-removed text-] and {+added text+}."
+  echo "------------------------------------------------------------"
+  out=$(mktemp /tmp/github-pdf-changes.XXXXXX) || exit 0
+  trap 'rm -f "$out"' EXIT
+  git diff --no-color --no-ext-diff --word-diff=plain -U1 "$good" "${spec[@]}" \
+    | awk '
+      /^diff --git / { next }
+      /^index |^similarity |^rename |^new file|^deleted file|^old mode|^new mode|^--- / { next }
+      /^\+\+\+ / { f = $2; sub(/^b\//, "", f); print ""; print "=== " f; next }
+      /^@@ / {
+        # @@ -a,b +c,d @@ : c is the first line number in the file now.
+        split($3, p, ","); n = substr(p[1], 2) + 0; print "..."; next
+      }
+      # A line that was removed entirely is no longer in the file: no number.
+      /^\[-.*-\]$/ && index(substr($0, 3), "-]") == length($0) - 3 { printf "    -: %s\n", $0; next }
+      { printf "%5d: %s\n", n, $0; n++ }' > "$out"
+  total=$(wc -l < "$out" | tr -d ' ')
+  head -250 "$out"
+  if [ "$total" -gt 250 ]; then
+    echo "... ($((total - 250)) more lines. All of them, in Terminal:"
+    echo "    cd '$root' && git diff --word-diff $(git rev-parse --short "$good") -- '$reldir')"
+  fi
+  echo "------------------------------------------------------------"
+fi
+
+# ---- elsewhere in the repository ------------------------------------------
+# A shared preamble, a style file or the compile workflow can break a
+# document without any change in its own folder.
+others=$(git diff --name-only "$good" -- . ":(exclude)$reldir" ':(exclude)*.pdf' 2>/dev/null)
+[ "$reldir" = "." ] && others=""
+if [ -n "$others" ]; then
+  echo
+  echo "Elsewhere in the repository these files changed too (they may matter"
+  echo "if this document uses them):"
+  printf '%s\n' "$others" | head -20 | sed 's/^/  /'
+  [ "$(printf '%s\n' "$others" | wc -l)" -gt 20 ] && echo "  ..."
+fi
+exit 0
