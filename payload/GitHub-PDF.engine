@@ -442,8 +442,18 @@ EOF
 done
 cp "$found" "$dest" || fail "Could not save the PDF to $dest"
 rm -rf "$tmp"
-open -a "Adobe Acrobat" "$dest" || open "$dest"
-say "5/5  Opened in Acrobat: $dest"
+# Adobe Acrobat if it is installed; otherwise the Mac's usual app for PDFs
+# (Preview, unless the person has chosen another), named in the message.
+if open -a "Adobe Acrobat" "$dest" 2>/dev/null; then
+  viewer="Adobe Acrobat"
+else
+  open "$dest"
+  viewer=$(osascript -l JavaScript -e 'function run(argv) { ObjC.import("AppKit");
+    var u = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.fileURLWithPath(argv[0]));
+    return u.js ? u.path.js : "" }' "$dest" 2>/dev/null)
+  viewer=$(basename "${viewer:-your PDF viewer}" .app)
+fi
+say "5/5  Opened in $viewer: $dest"
 if [ "$FUN" = yes ] && [ "$conclusion" = "success" ]; then
   say ""
   say "     Delivered. If it is tagged, long live accessible math."
