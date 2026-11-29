@@ -324,7 +324,7 @@ waiting=yes
 say "     Build: https://github.com/$repo/actions/runs/$runid"
 
 # ---- 3. wait --------------------------------------------------------------
-say "3/5  Waiting for GitHub. This usually takes two to four minutes."
+say "3/5  Waiting for GitHub. This usually takes one to three minutes."
 waiting=yes
 start=$(date +%s); wait_start=$start
 conclusion=""

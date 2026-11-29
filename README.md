@@ -122,11 +122,12 @@ remembers the messages already there. `news=no` in
 ## GitHub minutes
 
 Private repositories use GitHub Actions minutes (2,000 a month on a free
-account, 3,000 on Pro; public repositories are free). Once a day, after a
-compile in a private repository, the engine shows an estimate in the
-console: this month's runs in the person's own private repositories, each
-rounded up to a whole minute, as GitHub bills them
-(`payload/github-pdf-minutes`). From 80% on it is also a Mac notification.
+account, 3,000 on Pro; public repositories are free). After every compile
+in a private repository, the engine shows an estimate in the console: this
+month's runs in the person's own private repositories, each rounded up to
+a whole minute, as GitHub bills them (`payload/github-pdf-minutes`). The
+count is made at most once an hour, and the console says when. From 80% on
+it is also a Mac notification, once a day.
 GitHub's exact figure would need the broad "user" permission, so it is not
 used. `minutes_allowance=` in `GitHub-PDF-reports.conf` sets another
 allowance; `minutes=no` switches it off.
