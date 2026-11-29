@@ -130,3 +130,15 @@ rounded up to a whole minute, as GitHub bills them
 GitHub's exact figure would need the broad "user" permission, so it is not
 used. `minutes_allowance=` in `GitHub-PDF-reports.conf` sets another
 allowance; `minutes=no` switches it off.
+
+## Known problems
+
+Some failed compiles are bugs in LaTeX itself, not mistakes in the
+document. The public file `known-issues.json` in the sandbox repository
+(`KNOWN_ISSUES_URL` in `config.sh`) lists them: for each, a piece of text
+to look for in LaTeX's log, an explanation, what to do, and links. When a
+compile fails and the log matches, the engine prints the entry under
+LaTeX's messages, and "Ask Copilot" includes it in the question, so that
+Copilot does not hunt for a mistake that is not there
+(`payload/github-pdf-known`). The list is read at most once a day; edit it
+on github.com to add an entry.

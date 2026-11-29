@@ -23,6 +23,11 @@ REPORT_FIELD=""
 # shows as a Mac notification (payload/github-pdf-news). Empty: no news.
 NEWS_URL="https://raw.githubusercontent.com/Jeffrey-Kuan/tsb-github-news/main/news.json"
 
+# Known problems (bugs in LaTeX itself, with what to do): a public list that
+# the engine and the Copilot question use when a compile fails
+# (payload/github-pdf-known). Empty: not used.
+KNOWN_ISSUES_URL="https://raw.githubusercontent.com/Jeffrey-Kuan/ximera-sandbox/main/known-issues.json"
+
 # Who the email address goes to (shown in the question).
 MAINTAINER="Jeffrey Kuan"
 

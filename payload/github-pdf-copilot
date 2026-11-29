@@ -177,10 +177,27 @@ None in the document's folder. The cause may be outside the document, for exampl
   note "added changes since $good to the question"
 fi
 
+# ---- 3c. known problems that match these messages ------------------------
+# From the public list known-issues.json (bin/github-pdf-known). Some
+# failures are bugs in LaTeX itself, not mistakes in the document; Copilot
+# cannot know about recent ones, so it is told.
+known_src="$log"; [ -f "$known_src" ] || known_src="$tmp/errors.txt"
+known=$("$HOME/Library/TeXShop/bin/github-pdf-known" --plain "$known_src" 2>/dev/null)
+known_part=""
+if [ -n "$known" ]; then
+  known_part="
+
+===== KNOWN ISSUES THAT MATCH THESE MESSAGES (check these first) =====
+$known"
+  note "known issue matched"
+fi
+
 # ---- 4. ask Copilot ---------------------------------------------------------
 prompt="A LaTeX document failed to compile with LuaLaTeX (TeX Live 2026). Below are the error messages from the log, the lines of the log just before the first error, the .tex file with line numbers, and, when known, the changes since the last version that compiled.
 
 Find what is wrong. One mistake often produces several messages; report each mistake once. The line LaTeX names is where it noticed the problem; the cause is often earlier, for example an unclosed brace, dollar sign or environment, or a command used where it does not belong. If the named line is itself correct, look above it for the cause. Do not use any tools and do not try to read or change files: answer only from what is given here.
+
+If one of the KNOWN ISSUES at the end matches, say so first, explain it briefly and give its fix; do not invent a mistake in the document to explain it. Then report any other mistakes you find.
 
 Answer in plain text without Markdown, for someone who knows LaTeX. For each mistake give: the line number, one sentence saying what is wrong, and the corrected line. If you cannot be sure, give your best candidate and say that it is a guess. Keep it short.
 
@@ -191,7 +208,7 @@ $(cat "$tmp/errors.txt")
 $(cat "$tmp/before.txt" 2>/dev/null)
 
 ===== $shown =====
-$(cat "$tmp/excerpt.txt")$changes_part"
+$(cat "$tmp/excerpt.txt")$changes_part$known_part"
 
 echo "2/3  Sending them to Copilot with the .tex file ..."
 mkdir -p "$tmp/empty"
@@ -231,6 +248,7 @@ if [ -n "$left" ] && [ -n "$of" ]; then
   note "allowance $left of $of, renewed $reset"
 fi
 
+[ -n "$known" ] && "$HOME/Library/TeXShop/bin/github-pdf-known" "$known_src" 2>/dev/null
 echo
 echo "The error messages from LaTeX (the first of them):"
 echo "------------------------------------------------------------"

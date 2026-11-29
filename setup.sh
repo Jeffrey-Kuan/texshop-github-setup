@@ -75,6 +75,7 @@ install)
   put "$here/payload/github-pdf-open"    "$ts/bin/github-pdf-open"
   put "$here/payload/github-pdf-news"    "$ts/bin/github-pdf-news"
   put "$here/payload/github-pdf-minutes" "$ts/bin/github-pdf-minutes"
+  put "$here/payload/github-pdf-known"   "$ts/bin/github-pdf-known"
   # Settings for the anonymous usage reports. The random install number,
   # and a "send=no" the person has chosen, are kept from an earlier setup.
   conf="$ts/GitHub-PDF-reports.conf"
@@ -99,6 +100,9 @@ install)
 send=$rsend
 news=$rnews
 newsurl=$NEWS_URL
+#
+# Known problems in LaTeX, shown when a compile fails (read once a day).
+knownurl=$KNOWN_ISSUES_URL
 #
 # This month's GitHub minutes (only private repositories use them): shown
 # once a day after a compile, and as a notification from 80% on. The

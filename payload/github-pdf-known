@@ -1,0 +1,76 @@
+#!/bin/bash
+# github-pdf-known LOGFILE
+#
+# Known problems: prints the entries of the public file known-issues.json
+# (in the repository Jeffrey-Kuan/ximera-sandbox) whose "match" text occurs
+# in LaTeX's log, with explanation, fix and links. Prints nothing if none
+# matches.
+#
+# The GitHub-PDF engine prints this under LaTeX's messages when a compile
+# fails, and github-pdf-copilot adds it to the question for Copilot.
+#
+# The file is fetched at most once a day and kept in
+# ~/Library/TeXShop/GitHub-PDF-known-issues.json; without the internet the
+# kept copy is used. Its address is knownurl= in
+# ~/Library/TeXShop/GitHub-PDF-reports.conf.
+#
+#   github-pdf-known --plain LOGFILE   the same, without the frame (for Copilot)
+
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+ts="$HOME/Library/TeXShop"
+conf="$ts/GitHub-PDF-reports.conf"
+cache="$ts/GitHub-PDF-known-issues.json"
+
+plain=no
+[ "$1" = "--plain" ] && { plain=yes; shift; }
+log="$1"
+[ -f "$log" ] || exit 0
+
+url=$(sed -n 's/^knownurl=//p' "$conf" 2>/dev/null | head -1)
+# Refresh the kept copy once a day.
+if [ -n "$url" ] && { [ ! -f "$cache" ] || [ -n "$(find "$cache" -mtime +0 2>/dev/null)" ]; }; then
+  case "$url" in https://*)
+    if curl -s -f -m 5 "$url" -o "$cache.new" 2>/dev/null && [ -s "$cache.new" ]; then
+      mv "$cache.new" "$cache"
+    else
+      rm -f "$cache.new"
+    fi ;;
+  esac
+fi
+[ -f "$cache" ] || exit 0
+
+# LaTeX wraps its log at 79 characters, also in the middle of a word, so
+# the text is matched both as it is and with the line breaks taken out.
+found=$(osascript -l JavaScript - "$cache" "$log" "$plain" <<'JS' 2>/dev/null
+ObjC.import('Foundation');
+function read(p) {
+  var s = $.NSString.stringWithContentsOfFileEncodingError(p, $.NSUTF8StringEncoding, null);
+  if (s.isNil()) s = $.NSString.stringWithContentsOfFileEncodingError(p, $.NSISOLatin1StringEncoding, null);
+  return s.isNil() ? '' : s.js;
+}
+function run(argv) {
+  var data;
+  try { data = JSON.parse(read(argv[0])); } catch (e) { return ''; }
+  var log = read(argv[1]);
+  var joined = log.replace(/\r?\n/g, '');
+  var plain = argv[2] === 'yes';
+  var out = [];
+  (data.issues || []).forEach(function (k) {
+    if (!k || !k.match) return;
+    if (log.indexOf(k.match) < 0 && joined.indexOf(k.match) < 0) return;
+    var t = [];
+    t.push((plain ? 'KNOWN ISSUE: ' : 'KNOWN PROBLEM: ') + (k.title || k.id));
+    if (k.explanation) t.push(k.explanation);
+    if (k.fix) t.push('What to do: ' + k.fix);
+    if (k.links && k.links.length) t.push(k.links.map(function (l) { return '  ' + l; }).join('\n'));
+    out.push(t.join('\n\n'));
+  });
+  if (!out.length) return '';
+  if (plain) return out.join('\n\n');
+  var bar = '============================================================';
+  return '\n' + bar + '\n' + out.join('\n\n' + bar + '\n') + '\n' + bar;
+}
+JS
+)
+[ -n "$found" ] && printf '%s\n' "$found"
+exit 0

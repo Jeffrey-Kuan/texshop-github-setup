@@ -388,6 +388,10 @@ if [ "$conclusion" != "success" ]; then
     r_error=$("$HOME/Library/TeXShop/bin/github-pdf-report" --classify "$tmp/failed.txt")
   fi
   say "------------------------------------------------------------"
+  # A known problem that matches these messages, with what to do about it
+  # (bin/github-pdf-known; the list is known-issues.json in the sandbox).
+  if [ -n "$log" ] && [ -f "$log" ]; then known_src="$log"; else known_src="$tmp/failed.txt"; fi
+  "$HOME/Library/TeXShop/bin/github-pdf-known" "$known_src" 2>/dev/null
 fi
 
 # Remember how this version of the document fared, for Macros > Show changes
