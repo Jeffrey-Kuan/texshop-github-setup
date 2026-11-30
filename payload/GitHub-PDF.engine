@@ -222,6 +222,10 @@ fi
 # What GitHub had the last time this folder talked to it. Anything newer
 # than that after the pull is someone else's work.
 known=$(git rev-parse -q --verify "origin/$branch" 2>/dev/null)
+# This Mac's version just before the pull, own changes included. Compared
+# with the combined version after it, it gives exactly what others changed,
+# numbered as the lines are in the file now.
+before=$(git rev-parse -q --verify HEAD 2>/dev/null)
 # --autostash: changes in other folders, which are deliberately not being
 # committed, are set aside for the pull and put back afterwards.
 if ! git pull -q --rebase --autostash origin "$branch" 2>/tmp/github-pdf-pull.$$; then
@@ -255,13 +259,74 @@ if [ -n "$theirs" ]; then
   say "     Files that changed:"
   printf '%s\n' "$theirfiles" | head -15 | sed 's/^/       /'
   if printf '%s\n' "$theirfiles" | grep -qxF "$rel"; then
+    # Who changed this document (not just some file of the repository).
+    who=$(for c in $theirs; do
+            git diff-tree --no-commit-id --name-only -r "$c" | grep -qxF "$rel" && git log -1 --format=%an "$c"
+          done | sort -u | paste -sd, - | sed 's/,/, /g')
+    # With macOS autosave on (TeXShop's usual setting), the window reloads
+    # the combined file by itself; the check is for when it does not.
     say ""
-    say "     >>> THIS DOCUMENT was changed by someone else. Their changes and"
-    say "     >>> yours were combined, and the file on your disk now has both."
-    say "     >>> Before you type anything more: close this document in TeXShop"
-    say "     >>> and open it again, so that you are looking at the combined"
-    say "     >>> version. If you keep typing in the old window and save, you"
-    say "     >>> will undo their changes."
+    say ""
+    say "     WARNING"
+    say ""
+    say "     ${who:-Someone else} also changed THIS DOCUMENT. Their changes and"
+    say "     yours were combined in the file on your disk."
+    say ""
+    say "     TeXShop normally shows the combined version by itself. Check that"
+    say "     their changes are in the window. If they are not, close the"
+    say "     document and open it again; otherwise saving the old window would"
+    say "     undo their changes."
+    if [ -n "$before" ]; then
+      # Their changes, word by word ([-removed-] {+added+}), each line with
+      # its number in the file now. A line removed entirely has no number.
+      theirdiff=$(git diff --no-color --no-ext-diff --word-diff=plain -U0 "$before" HEAD -- "$rel" 2>/dev/null \
+        | awk '
+          /^diff --git |^index |^--- |^\+\+\+ / { next }
+          /^@@ / { split($3, p, ","); n = substr(p[1], 2) + 0; next }
+          /^$/ { n++; next }   # an added blank line
+          /^\[-.*-\]$/ && index(substr($0, 3), "-]") == length($0) - 3 { printf "     removed near line %d: %s\n", n, $0; next }
+          { printf "     line %d: %s\n", n, $0; n++ }')
+      # The lines, as ranges: from each "@@ -a,b +c,d @@", lines c to c+d-1
+      # (d = 0: lines were only removed, near line c).
+      ranges=$(git diff --no-color --no-ext-diff -U0 "$before" HEAD -- "$rel" 2>/dev/null \
+        | awk '/^@@ / { split($3, p, ","); c = substr(p[1], 2) + 0; d = (2 in p) ? p[2] + 0 : 1
+                       if (d == 0) r = "near " c; else if (d == 1) r = c; else r = c "–" (c + d - 1)
+                       out = out (out == "" ? "" : ", ") r }
+               END { print out }')
+      if [ -n "$theirdiff" ]; then
+        total=$(printf '%s\n' "$theirdiff" | wc -l | tr -d ' ')
+        say ""
+        say "     Lines changed: $ranges"
+        say ""
+        printf '%s\n' "$theirdiff" | head -30
+        if [ "$total" -gt 30 ]; then
+          # The whole list as a text file, next to the copies that "Open
+          # last good version" makes; only the newest for each document.
+          destdir="$HOME/Downloads/GitHub-PDF/$(basename "$root")"
+          [ "$(dirname "$rel")" = "." ] || destdir="$destdir/$(dirname "$rel")"
+          stem=$(basename "${rel%.tex}")
+          if mkdir -p "$destdir" 2>/dev/null; then
+            for old in "$destdir/$stem (changes by others, "*").txt"; do [ -f "$old" ] && rm -f "$old"; done
+            list="$destdir/$stem (changes by others, $(date '+%b %-d %H.%M')).txt"
+            { echo "Changes by ${who:-others} to $rel, combined with yours on $(date '+%B %-d at %H:%M')."
+              echo "Line numbers are those of the file after combining."
+              echo "[-removed text-] and {+added text+}."
+              echo
+              echo "Lines changed: $ranges"
+              echo
+              printf '%s\n' "$theirdiff" | sed 's/^     //'
+            } > "$list"
+            say "     ... and $((total - 30)) more lines. The whole list:"
+            say "       $list"
+          else
+            say "     ... and $((total - 30)) more lines."
+          fi
+        fi
+      fi
+    fi
+    say ""
+    say "     WARNING"
+    say ""
   fi
   say ""
 fi
