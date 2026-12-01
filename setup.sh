@@ -105,7 +105,8 @@ newsurl=$NEWS_URL
 knownurl=$KNOWN_ISSUES_URL
 #
 # This month's GitHub minutes (only private repositories use them): shown
-# once a day after a compile, and as a notification from 80% on. The
+# after every compile (counted at most once an hour), and as a
+# notification, once a day, from 80% on. The
 # allowance is a free account's 2000 unless set below (3000 for GitHub
 # Pro). To switch it off, change  minutes=yes  to  minutes=no.
 minutes=$rmin

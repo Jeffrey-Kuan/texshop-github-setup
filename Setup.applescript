@@ -80,25 +80,30 @@ on run
 	end if
 	set login to item 2 of r
 
-	-- 6. The person's own copy of the sandbox.
-	set vis to button returned of (display dialog "Signed in to GitHub as " & login & "." & return & return & "Your copy of the Ximera sandbox can be:" & return & return & "Public, with a website. Anyone can see the files, and the pages are published at " & login & ".github.io." & return & return & "Private, without a website. Only you, and people you invite, can see it. You still get the PDFs. (GitHub publishes websites from private repositories only on paid accounts.)" with title appTitle buttons {"Quit", "Private", "Public"} default button "Public" cancel button "Quit")
-	if vis is "Public" then
-		set visArg to "public"
-	else
-		set visArg to "private"
-	end if
-	set paper to "my-ximera-course"
-	repeat
-		set paper to text returned of (display dialog "A name for your repository (letters, digits and hyphens, no spaces)." default answer paper with title appTitle buttons {"Quit", "Create"} default button "Create" cancel button "Quit")
-		set r to sh("create " & quoted form of paper & " " & visArg)
-		if item 1 of r is 0 then exit repeat
-		display dialog item 2 of r with title appTitle buttons {"Quit", "Choose another name"} default button 2 cancel button "Quit" with icon caution
-	end repeat
-	set mainTex to item 2 of r
-	if visArg is "public" then
-		set siteLine to return & return & "Your website will be at https://" & login & ".github.io/" & paper & "/ a few minutes after each Typeset."
-	else
-		set siteLine to ""
+	-- 6. The person's own copy of the sandbox. Someone running this setup
+	-- again, to update it, already has one and can finish here.
+	set answer to button returned of (display dialog "Signed in to GitHub as " & login & "." & return & return & "Next, this makes your own copy of the Ximera sandbox on GitHub." & return & return & "If you ran this setup before and already have your repository, choose \"I already have one\": the update is then complete." with title appTitle buttons {"I already have one", "Make a new repository"} default button "Make a new repository")
+	set haveRepo to (answer is "I already have one")
+	if not haveRepo then
+		set vis to button returned of (display dialog "Your copy of the Ximera sandbox can be:" & return & return & "Public, with a website. Anyone can see the files, and the pages are published at " & login & ".github.io." & return & return & "Private, without a website. Only you, and people you invite, can see it. You still get the PDFs. (GitHub publishes websites from private repositories only on paid accounts.)" with title appTitle buttons {"Quit", "Private", "Public"} default button "Public" cancel button "Quit")
+		if vis is "Public" then
+			set visArg to "public"
+		else
+			set visArg to "private"
+		end if
+		set paper to "my-ximera-course"
+		repeat
+			set paper to text returned of (display dialog "A name for your repository (letters, digits and hyphens, no spaces)." default answer paper with title appTitle buttons {"Quit", "Create"} default button "Create" cancel button "Quit")
+			set r to sh("create " & quoted form of paper & " " & visArg)
+			if item 1 of r is 0 then exit repeat
+			display dialog item 2 of r with title appTitle buttons {"Quit", "Choose another name"} default button 2 cancel button "Quit" with icon caution
+		end repeat
+		set mainTex to item 2 of r
+		if visArg is "public" then
+			set siteLine to return & return & "Your website will be at https://" & login & ".github.io/" & paper & "/ a few minutes after each Typeset."
+		else
+			set siteLine to ""
+		end if
 	end if
 
 	-- 6b. Copilot, for the menu item that explains a failed compile. Optional.
@@ -119,6 +124,10 @@ on run
 	end if
 
 	-- 8. Done.
+	if haveRepo then
+		display dialog "Everything is up to date." & return & return & "Open your documents in TeXShop as before and press Typeset. TeXShop's Macros menu has the five items: \"Open PDF\", \"Show changes since last good compile\", \"Open last good version\", \"Cancel GitHub compile\" and \"Ask Copilot about failed compile\"." with title appTitle buttons {"Done"} default button 1
+		return
+	end if
 	display dialog "Everything is set up." & return & return & "Your first page is " & mainTex & return & return & "It opens in TeXShop now. Press Typeset: the build takes several minutes, and the PDF opens when it is ready." & siteLine & return & return & "In TeXShop's Macros menu there are five new items: \"Open PDF\", \"Show changes since last good compile\", \"Open last good version\", \"Cancel GitHub compile\" and \"Ask Copilot about failed compile\"." with title appTitle buttons {"Open my first page"} default button 1
 	sh("open " & quoted form of mainTex)
 end run
