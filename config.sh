@@ -16,8 +16,8 @@ SIGNUP_URL=""
 # form's address with "viewform" replaced by "formResponse".
 # REPORT_FIELD: the name of the form's one question, such as entry.123456789.
 # Leave REPORT_URL empty and nothing is sent.
-REPORT_URL=""
-REPORT_FIELD=""
+REPORT_URL="https://docs.google.com/forms/d/e/1FAIpQLSczZli-XLlI79uWhIKUse7v6RM1WtfmH0Qb1ImtKECjAkNEfA/formResponse"
+REPORT_FIELD="entry.1385234967"
 
 # News about this tool: a public file that the engine reads once a day and
 # shows as a Mac notification (payload/github-pdf-news). Empty: no news.
