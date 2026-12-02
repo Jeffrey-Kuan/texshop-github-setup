@@ -205,6 +205,31 @@ say ""
 # (a new picture, a .bib file). Changes elsewhere in the repository are left
 # alone, so that half-finished work on another document is not pushed along.
 git add -- "$(dirname "$rel")"
+# The document's own PDF is GitHub's to make: the build commits a new one
+# after every change. A different copy in the folder (compiled on this Mac,
+# or an old download) is never pushed. It is also moved out of the folder,
+# so that the PDF GitHub commits can come in with the pull without a clash.
+# It is kept next to the downloads, as "<name> (this Mac, <date>).pdf".
+pdfrel="${rel%.tex}.pdf"
+if [ -e "$pdfrel" ]; then
+  git reset -q -- "$pdfrel" 2>/dev/null
+  if git ls-files --error-unmatch -- "$pdfrel" >/dev/null 2>&1; then
+    git diff --quiet -- "$pdfrel" && pdfdiffers=no || pdfdiffers=yes
+  else
+    pdfdiffers=yes
+  fi
+  if [ "$pdfdiffers" = yes ]; then
+    keepdir="$HOME/Downloads/GitHub-PDF/$(basename "$repo")/$(dirname "$rel")"
+    mkdir -p "$keepdir"
+    keep="$keepdir/$(basename "${rel%.tex}") (this Mac, $(date +%Y-%m-%d_%H.%M.%S)).pdf"
+    if mv -f "$pdfrel" "$keep"; then
+      git checkout -q -- "$pdfrel" 2>/dev/null
+      say "     Note: $pdfrel in the folder was not the one GitHub made, so it is not"
+      say "     pushed. GitHub makes the PDF. Your copy was moved to:"
+      say "       $keep"
+    fi
+  fi
+fi
 others=$(git status --porcelain | grep -v '^[MADRC] ' | cut -c4- | head -10)
 if [ -n "$others" ]; then
   say "     Note: changed files outside this document's folder are NOT pushed:"
