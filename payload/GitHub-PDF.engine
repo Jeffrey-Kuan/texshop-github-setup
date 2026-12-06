@@ -153,6 +153,45 @@ file="$filedir/$(basename "$1")"
 [ -f "$file" ] || fail "No such file: $file"
 case "$file" in *.tex) ;; *) fail "Not a .tex file: $file" ;; esac
 
+# ---- keyboard focus on the console's text ----------------------------------
+# When Typeset is pressed, TeXShop brings the console to the front, but the
+# keyboard focus is not on the text that appears there (it was found on the
+# "On error" menu). So ask macOS to put the focus on that text. This needs
+# the Mac's permission for TeXShop to control the computer (System Settings >
+# Privacy & Security > Accessibility), asked the first time; without it
+# nothing changes. It runs beside the compile and does not hold it up. What
+# happened is written to the log (~/Library/TeXShop/GitHub-PDF.log).
+focus_script='on run argv
+  delay 0.5
+  tell application "System Events" to tell process "TeXShop"
+    try
+      set w to first window whose name is (item 1 of argv)
+    on error msg
+      return "no window named " & (item 1 of argv) & ": " & msg
+    end try
+    try
+      set t to text area 1 of scroll area 1 of w
+      set focused of t to true
+      delay 0.3
+      set nowOn to "?"
+      try
+        set nowOn to role description of (value of attribute "AXFocusedUIElement")
+      end try
+      return "asked; the text has the focus: " & ((focused of t) as text) & "; the focus is on: " & nowOn
+    on error msg
+      set held to ""
+      try
+        set held to (role description of every UI element of w) as text
+      end try
+      return "failed: " & msg & "; the window holds: " & held
+    end try
+  end tell
+end run'
+focus_console() {
+  note "console focus: $(perl -e 'alarm 15; exec @ARGV' osascript -e "$focus_script" "$(basename "${file%.tex}") console" 2>&1)"
+}
+focus_console &
+
 # ---- Macros > Ask Copilot / Show changes since last good compile -----------
 # Those menu items leave a note (bin/github-pdf-copilot --request or
 # bin/github-pdf-changes --request) and press Typeset. If the note is fresh
@@ -433,7 +472,7 @@ while :; do
   elapsed=$(( $(date +%s) - start ))
   if [ "$status" = "completed" ]; then break; fi
   # One plain line every 10 seconds, so that it is clear nothing has crashed.
-  say "     ... still compiling ($(( elapsed / 60 )) m $(( elapsed % 60 )) s)"
+  say "     ... still compiling ($(( elapsed / 60 ))m $(( elapsed % 60 )) s)"
   [ "$elapsed" -lt 1800 ] || r_result=timeout; [ "$elapsed" -lt 1800 ] || fail "Still not finished after 30 minutes. See https://github.com/$repo/actions/runs/$runid"
   nap 10
 done
@@ -444,12 +483,29 @@ note "run $runid finished: $conclusion"
 
 # ---- 4. download ----------------------------------------------------------
 tmp=$(mktemp -d /tmp/github-pdf.XXXXXX)
+# Fetch what the build stored. A slow or broken connection can make this
+# fail although the build is fine, so it is tried up to three times, and
+# "downloaded" records whether anything arrived (the message below depends
+# on it). A build that stored nothing is not tried again.
+downloaded=no
+fetch() {
+  local try err
+  for try in 1 2 3; do
+    if err=$(gh run download "$runid" -R "$repo" -n "$1" -D "$tmp" 2>&1 >/dev/null </dev/null); then
+      downloaded=yes; return 0
+    fi
+    note "download of $1, try $try: $err"
+    case "$err" in *"no artifact"*|*"no valid artifact"*) downloaded=nothing; return 1 ;; esac
+    [ "$try" = 3 ] || { say "     The download did not come through. Trying again."; nap 5; }
+  done
+  return 1
+}
 if [ "$mode" = request ] || [ "$mode" = commit ]; then
-  gh run download "$runid" -R "$repo" -n pdf -D "$tmp" 2>/dev/null
+  fetch pdf
   found="$tmp/${rel%.tex}.pdf"
   log="$tmp/${rel%.tex}.log"
 else
-  gh run download "$runid" -R "$repo" -n website -D "$tmp" 2>/dev/null
+  fetch website
   # src/first-steps/main.tex is published as first-steps/main.pdf
   page="${rel#src/}"
   found="$tmp/${page%.tex}.pdf"
@@ -498,6 +554,8 @@ compiled=$(gh run view "$runid" -R "$repo" --json headSha -q .headSha 2>/dev/nul
 results="$(git rev-parse --absolute-git-dir 2>/dev/null)/github-pdf-results"
 if [ "$conclusion" = "success" ] && [ -f "$found" ]; then
   printf '%s good %s %s\n' "$compiled" "$(date +%s)" "$rel" >> "$results" 2>/dev/null
+elif [ "$conclusion" = "success" ] && [ "$downloaded" = no ]; then
+  : # the build was fine but its files did not arrive: nothing is known
 elif [ "$conclusion" = "success" ] || [ "$conclusion" = "failure" ]; then
   printf '%s bad %s %s\n' "$compiled" "$(date +%s)" "$rel" >> "$results" 2>/dev/null
 fi
@@ -509,6 +567,10 @@ fi
 if [ ! -f "$found" ]; then
   rm -rf "$tmp"
   [ "$r_result" = success ] && r_result=no-pdf
+  if [ "$downloaded" = no ]; then
+    r_result=download-failed
+    fail "The build on GitHub finished ($conclusion), but its files could not be downloaded: the connection to GitHub may be slow or down. Press Typeset again to fetch them. See https://github.com/$repo/actions/runs/$runid"
+  fi
   if [ "$mode" = push ]; then
     fail "The build has no PDF for $rel. (In the sandbox, a page that LuaLaTeX cannot compile gets no PDF; the build log says why.) See https://github.com/$repo/actions/runs/$runid"
   fi
