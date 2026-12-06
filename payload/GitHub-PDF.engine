@@ -36,6 +36,11 @@
 #
 # Expect a minute or two for each press: GitHub has to start a machine with TeX
 # Live on it each time.
+#
+# TeXShop reads this file for the next line and then does not open its own
+# preview window when the compile ends (the PDF opens in Acrobat only):
+#
+#     !TEX-noPreview
 
 # Everything is inside one function that is called on the last line. bash
 # then reads the whole file before it starts, so editing this file while a
@@ -428,7 +433,7 @@ while :; do
   elapsed=$(( $(date +%s) - start ))
   if [ "$status" = "completed" ]; then break; fi
   # One plain line every 10 seconds, so that it is clear nothing has crashed.
-  say "     ... still compiling ($(( elapsed / 60 ))m $(( elapsed % 60 ))s)"
+  say "     ... still compiling ($(( elapsed / 60 )) m $(( elapsed % 60 )) s)"
   [ "$elapsed" -lt 1800 ] || r_result=timeout; [ "$elapsed" -lt 1800 ] || fail "Still not finished after 30 minutes. See https://github.com/$repo/actions/runs/$runid"
   nap 10
 done
