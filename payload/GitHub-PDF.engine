@@ -63,6 +63,7 @@ t0=$(date +%s)
 r_action=compile; r_kind=""; r_result=""; r_github=""; r_texlive=""
 r_error=""; r_errors=""; r_pages=""; r_tagged=""
 on_exit() {
+  rm -f "$speak_failed" 2>/dev/null
   note "exit"
   [ "$r_action" = compile ] || return 0
   # News about this tool, at most once a day (bin/github-pdf-news).
@@ -77,9 +78,48 @@ on_exit() {
 }
 trap on_exit EXIT
 
+# The main lines are also handed to VoiceOver to speak, since
+# VoiceOver does not read what is added to the console by itself. Only when
+# VoiceOver is running (asking it anything would start it otherwise). It
+# needs "Allow VoiceOver to be controlled with AppleScript" (VoiceOver
+# Utility > General) and the Mac's permission for TeXShop to control
+# VoiceOver, asked the first time. A refusal is written to the log, once.
+# It runs beside the compile and never holds it up.
+pgrep -x VoiceOver >/dev/null 2>&1 && vo=yes || vo=no
+speak_script='on run argv
+  tell application "VoiceOver" to output (item 1 of argv)
+end run'
+spoke_min=0; speak_failed="$HOME/Library/TeXShop/.github-pdf-speak-failed.$$"
+rm -f "$HOME/Library/TeXShop/.github-pdf-speak-failed."* 2>/dev/null   # left by an earlier press
+speak() {
+  [ "$vo" = yes ] || return 0
+  ( err=$(perl -e 'alarm 10; exec @ARGV' osascript -e "$speak_script" "$1" 2>&1 </dev/null) && exit 0
+    [ -e "$speak_failed" ] || { : > "$speak_failed"; note "VoiceOver did not take a line to speak: $err"; } ) &
+}
+# Which lines are spoken, and how: the numbered steps (without a file's path
+# or a web address), the result, warnings, and each "still compiling" line.
+speak_line() {
+  local t="$*" m s
+  t="${t#"${t%%[! ]*}"}"
+  case "$t" in
+    0/5*) ;;
+    [1-5]/5*|"Finished:"*|"STOPPED:"*|"ABORTED"*)
+      t="${t%%: /*}"; t="${t%% See https://*}"; t="${t/\/5 / of 5. }"; speak "$t" ;;
+    WARNING*) speak "Warning. The details are in the console." ;;
+    *"still compiling"*)
+      [ "${elapsed:-0}" -ge 5 ] || return 0   # step 3 was spoken a moment ago
+      m=$(( ${elapsed:-0} / 60 )); s=$(( ${elapsed:-0} % 60 ))
+      if [ "$m" = 0 ]; then t="$s seconds"
+      else
+        [ "$m" = 1 ] && t="1 minute" || t="$m minutes"
+        [ "$s" = 0 ] || t="$t $s seconds"
+      fi
+      speak "Still compiling, $t." ;;
+  esac
+}
 # If TeXShop stops listening (Abort may simply close the console's end of
 # the connection), a line cannot be delivered; treat that as an abort too.
-say() { printf '%s\n' "$*" 2>/dev/null || on_abort "console closed"; }
+say() { speak_line "$*"; printf '%s\n' "$*" 2>/dev/null || on_abort "console closed"; }
 fail() { say ""; say "STOPPED: $*"; note "stopped: $*"; exit 1; }
 
 # Abort in TeXShop. When a compile was started just for this press (the
@@ -111,6 +151,7 @@ on_abort() {
     msg="ABORTED. Your edit is pushed and the build on GitHub continues by itself."
   fi
   note "$msg"
+  speak_line "$msg"
   printf '\n%s\n' "$msg" 2>/dev/null
   r_result=cancelled
   [ -n "$wait_start" ] && r_github=$(( $(date +%s) - wait_start ))
@@ -152,45 +193,6 @@ filedir=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) || fail "Cannot find the f
 file="$filedir/$(basename "$1")"
 [ -f "$file" ] || fail "No such file: $file"
 case "$file" in *.tex) ;; *) fail "Not a .tex file: $file" ;; esac
-
-# ---- keyboard focus on the console's text ----------------------------------
-# When Typeset is pressed, TeXShop brings the console to the front, but the
-# keyboard focus is not on the text that appears there (it was found on the
-# "On error" menu). So ask macOS to put the focus on that text. This needs
-# the Mac's permission for TeXShop to control the computer (System Settings >
-# Privacy & Security > Accessibility), asked the first time; without it
-# nothing changes. It runs beside the compile and does not hold it up. What
-# happened is written to the log (~/Library/TeXShop/GitHub-PDF.log).
-focus_script='on run argv
-  delay 0.5
-  tell application "System Events" to tell process "TeXShop"
-    try
-      set w to first window whose name is (item 1 of argv)
-    on error msg
-      return "no window named " & (item 1 of argv) & ": " & msg
-    end try
-    try
-      set t to text area 1 of scroll area 1 of w
-      set focused of t to true
-      delay 0.3
-      set nowOn to "?"
-      try
-        set nowOn to role description of (value of attribute "AXFocusedUIElement")
-      end try
-      return "asked; the text has the focus: " & ((focused of t) as text) & "; the focus is on: " & nowOn
-    on error msg
-      set held to ""
-      try
-        set held to (role description of every UI element of w) as text
-      end try
-      return "failed: " & msg & "; the window holds: " & held
-    end try
-  end tell
-end run'
-focus_console() {
-  note "console focus: $(perl -e 'alarm 15; exec @ARGV' osascript -e "$focus_script" "$(basename "${file%.tex}") console" 2>&1)"
-}
-focus_console &
 
 # ---- Macros > Ask Copilot / Show changes since last good compile -----------
 # Those menu items leave a note (bin/github-pdf-copilot --request or
